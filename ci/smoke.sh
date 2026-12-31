@@ -13,11 +13,15 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 >/dev/null
 # Software rendering makes the first start slow; the update check runs once the title is up.
-for _ in $(seq 1 50); do
-  sleep 3
-  adb logcat -d | grep -q 'updater: ' && break
-done
-sleep 15
+# Wait for the answer, not just for the question.
+wait_for_answer() {
+  for _ in $(seq 1 60); do
+    sleep 3
+    adb logcat -d | grep -qE 'updater: (available|no newer|check failed)' && return
+  done
+}
+wait_for_answer
+sleep 5
 adb exec-out screencap -p > emulator/1-title.png
 
 check() {
@@ -37,10 +41,24 @@ fi
 echo "The game started and kept running"
 
 # The in-game update, end to end. This APK reports 1.0.0, so any release is newer.
-if ! grep -q 'updater: available' emulator/logcat.txt; then
-  echo "UPDATE TEST: skipped, no newer release was offered"
-  exit 0
-fi
+answer() { adb logcat -d | grep -oE 'updater: (available|no newer|check failed).*' | tail -1; }
+for _ in 1 2; do
+  case "$(answer)" in *available*) break ;; esac
+  echo "Update check said: '$(answer)'. Starting the game again."
+  adb shell am force-stop "$APP"
+  adb logcat -c
+  sleep 20
+  adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 >/dev/null
+  wait_for_answer
+  sleep 5
+done
+check
+case "$(answer)" in
+  *available*) echo "Update check said: '$(answer)'" ;;
+  *"HTTP 404"*) echo "UPDATE TEST: skipped, there is no release yet"; exit 0 ;;
+  *"HTTP 403"*|*"HTTP 429"*) echo "UPDATE TEST: skipped, GitHub limits how often this machine may ask"; exit 0 ;;
+  *) echo "UPDATE TEST: failed, the answer was '$(answer)'"; adb logcat -d | grep 'updater: ' || true; exit 1 ;;
+esac
 # "Update now" has focus. As a player would, press again if nothing started or the download failed.
 for _ in $(seq 1 100); do
   last=$(adb logcat -d | grep -o 'updater: .*' | tail -1)
