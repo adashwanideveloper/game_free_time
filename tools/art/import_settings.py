@@ -3,7 +3,7 @@ import glob
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
-for path in sorted(glob.glob(f"{ROOT}/assets/textures/*.webp")):
+for path in sorted(glob.glob(f"{ROOT}/assets/textures/*.webp") + glob.glob(f"{ROOT}/assets/props/*.webp")):
     name = os.path.basename(path)
     normal = name.endswith("_n.webp")
     params = {"compress/mode": 2, "compress/high_quality": "false", "compress/normal_map": 1 if normal else 2,

@@ -108,6 +108,12 @@ def subdivide(v, f, uv, *extra):
     return (spread(v), np.concatenate(faces), np.concatenate(uvs)) + tuple(spread(a) for a in extra)
 
 
+def _calm(v, f):
+    """Normals without the noise of very small faces."""
+    n = relax(normals(v, f), f, 8)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+
 def shell(human, mask, offset, material, color=(1, 1, 1), smooth=4, wrinkle=0.0, frequency=9.0, tiles=5.0,
           fine=0, thickness=0.02, squash=(1, 1, 1)):
     """A garment: the masked part of the body, smoothed, grown outwards and wrinkled."""
@@ -117,14 +123,25 @@ def shell(human, mask, offset, material, color=(1, 1, 1), smooth=4, wrinkle=0.0,
     v, w, uv = human.v[used], human.w[used], human.uv[human.fuv[pick]] * tiles
     v = relax(v, f, smooth)
     grow = offset[used] if isinstance(offset, np.ndarray) else np.full(len(v), float(offset))
-    v = v + normals(v, f) * grow[:, None]
+    v = v + _calm(v, f) * grow[:, None]
     for _ in range(fine):
         v, f, uv, w, grow = subdivide(v, f, uv, w, grow)
         v = relax(v, f, 1)
     if wrinkle:
         p = v * np.array([1, 0.45, 1]) * squash
         fold = 1 - np.abs(fbm3(p, frequency, 3)) * 2.2
-        v = v + normals(v, f) * (fold * wrinkle)[:, None]
+        v = v + _calm(v, f) * (fold * wrinkle)[:, None]
+    # Tiny faces crumple when they are blown up; pull them flat between their neighbours.
+    size = np.linalg.norm(np.cross(v[f[:, 2]] - v[f[:, 0]], v[f[:, 3]] - v[f[:, 1]]), axis=1) / 2
+    largest = np.zeros(len(v))
+    np.maximum.at(largest, f.reshape(-1), np.repeat(size, 4))
+    tiny = (largest < 6e-5) & (np.abs(v[:, 0]) < 0.25) & (v[:, 1] > 1.05) & (v[:, 1] < 1.42)
+    if tiny.any():
+        for _ in range(3):
+            near = np.zeros(len(v), bool)
+            near[f[tiny[f].any(1)].reshape(-1)] = True
+            tiny |= near
+        v = relax(v, f, 400, ~tiny)
     n = normals(v, f)
     # Turn the open edges inwards so the garment has visible thickness.
     e = rim(f)

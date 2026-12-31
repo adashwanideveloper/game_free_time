@@ -1,14 +1,19 @@
-## An animated character. The look ("runner", "agent" or "brute") picks the model; every look
+## An animated character. The look ("runner", "agent", "hollow"...) picks the model; every look
 ## shares one skeleton, so they all share one library of animations.
 extends Node3D
 
 const CLIPS := preload("res://assets/characters/animations.res")
 const Surfaces := preload("res://scripts/surfaces.gd")
+const Arms := preload("res://scripts/arms.gd")
+const GunRig := preload("res://scripts/gun_rig.gd")
 
 var player: AnimationPlayer
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var current := ""
+var rig: GunRig
+var weapon := "fists"
+var _held: Node3D
 
 
 func setup(look: String) -> void:
@@ -70,6 +75,39 @@ func swing_at(time: float) -> void:
 
 func clip_length(clip: String) -> float:
 	return player.get_animation(clip).length
+
+
+## Puts a weapon in the hands, by its name in arms.gd.
+func carry(id: String) -> void:
+	if id == weapon:
+		return
+	weapon = id
+	if _held:
+		_held.get_parent().queue_free()
+		_held = null
+	if rig == null:
+		rig = GunRig.new()
+		rig.setup(skeleton, CLIPS)
+	rig.raised = false
+	if GunRig.GUNS.has(id):
+		rig.carry(id, prop(id))
+		return
+	rig.carry("", null)
+	if id != "fists":
+		_held = Node3D.new()
+		var model := prop(id)
+		model.position.y = -float(Arms.ALL[id].get("grip", 0.0))
+		_held.add_child(model)
+		hold(_held)
+
+
+## A weapon model lit like the hand that holds it.
+static func prop(id: String) -> Node3D:
+	var node: Node3D = load("res://assets/props/%s.glb" % id).instantiate()
+	Surfaces.dress(node, "paint", false, true)
+	for part in node.find_children("*", "MeshInstance3D", true, false):
+		part.layers = 3
+	return node
 
 
 func bone_position(bone: String) -> Vector3:

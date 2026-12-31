@@ -4,6 +4,7 @@ extends Node3D
 
 const Surfaces := preload("res://scripts/surfaces.gd")
 const Inside := preload("res://scripts/inside.gd")
+const Body := preload("res://scripts/body.gd")
 
 const PITCH := 56.0  ## from one street to the next; the shaders use the same number
 const BLOCKS := 4
@@ -13,14 +14,22 @@ const FRONT := 20.0  ## block centre to building line
 const FLOOR := 3.3
 const GROUND := 4.4
 const NEAR_LIGHTS := 4
-const SHOPS := ["HOTEL", "ARCADE", "TATTOO", "CINEMA", "CASINO", "LOANS", "BARBER"]  ## closed for the hunt
-const NEON := ["ff3b5c", "38c8ff", "53ff9c", "ffb02e", "d65bff", "ff6a2a"]
+const GLOWS := {"tube": 2.4, "cooler": 0.9, "lamp_warm": 3.2, "lamp_cold": 3.2, "alarm": 4.0, "medical": 1.6}
+const NEON := ["d8455a", "5fb4d8", "7fd0a0", "e8a850", "b07ad0", "e08050"]
+## Every building can be entered. The first ones are the places the story needs.
+const FIRST := ["home", "shop", "diner", "garage", "clinic", "office"]
+const MIX := ["home", "shop", "home", "diner", "office", "home", "garage", "shop", "home", "office"]
 
 var hides: Array[Dictionary] = []  ## {position, front, kind, taken}
 var medkits: Array[Dictionary] = []  ## {position, node, used}
+var loot: Array[Dictionary] = []  ## {position, id, node, taken, room}; id is a weapon or "ammo"
+var clues: Array[Dictionary] = []  ## places in rooms where the story can leave something
+var seats: Array[Dictionary] = []  ## {position, turn}
 var starts: Array[Vector3] = []  ## open corners, good for arrivals
-var rooms: Array[Dictionary] = []  ## buildings you can enter: {centre, kind, lit}
+var rooms: Array[Dictionary] = []  ## {centre, corner, kind, name, lit, exit}
 var watcher: Node3D
+var power := 1.0  ## 0 in the dead hour
+var _power_shown := 1.0
 var grid := AStarGrid2D.new()
 
 var _random := RandomNumberGenerator.new()
@@ -32,7 +41,9 @@ var _signs: Array[Dictionary] = []
 var _lamp_pool: Array[OmniLight3D] = []
 var _sign_pool: Array[OmniLight3D] = []
 var _chunk := ""
+var _used := {}
 var _cars := {}
+var _props := {}  ## name -> {mesh, places}
 
 
 class Builder:
@@ -177,9 +188,46 @@ func _block(centre: Vector3) -> void:
 		for along in [-10.0, 10.0]:
 			_street_lamp(centre + Vector3(along, 0, 23.0).rotated(Vector3.UP, turn), turn)
 		_alley_mouth(centre, turn)
+		_furniture(centre, turn)
 	if _random.randf() < 0.6:
 		var turn := _random.randi() % 4 * PI / 2
 		_hydrant(centre + Vector3(4.5, 0, 22.4).rotated(Vector3.UP, turn))
+
+
+## Benches, bins, phones and boxes along the pavement.
+func _furniture(centre: Vector3, turn: float) -> void:
+	for x: float in [-16.0, -5.5, 5.5, 16.0]:
+		var pick := _random.randf()
+		var at := centre + Vector3(x + _random.randf_range(-1, 1), 0, 23.1).rotated(Vector3.UP, turn)
+		if pick < 0.16:
+			_put("bench", at, turn + PI)
+			_wall(at + Vector3(0, 0.4, 0), Vector3(1.2, 0.8, 0.5), turn)
+			seats.append({"position": at - Vector3(0, 0.02, 0.05).rotated(Vector3.UP, turn), "turn": turn})
+		elif pick < 0.34:
+			_put("bin", at, turn)
+			_wall(at + Vector3(0, 0.45, 0), Vector3(0.6, 0.9, 0.55), turn)
+		elif pick < 0.44:
+			_put("utility", at, turn + PI)
+			_wall(at + Vector3(0, 0.55, 0), Vector3(0.55, 1.1, 0.45), turn)
+		elif pick < 0.50:
+			_on("steel").tube(at, at + Vector3(0, 2.1, 0), 0.05, Color(0.3, 0.3, 0.32), 8)
+			_on("steel").box(at + Vector3(0, 2.12, 0), Vector3(0.7, 0.05, 0.6), Color(0.25, 0.25, 0.27), turn)
+			_put("payphone", at + Vector3(0, 1.05, -0.1).rotated(Vector3.UP, turn), turn + PI)
+			_wall(at + Vector3(0, 1.0, 0), Vector3(0.4, 2.0, 0.4), turn)
+		elif pick < 0.56:
+			for i in 2:
+				_put("barrier", at + Vector3(i * 1.6 - 0.8, 0, 1.6).rotated(Vector3.UP, turn), turn)
+			_wall(at + Vector3(0, 0.4, 1.6).rotated(Vector3.UP, turn), Vector3(3.2, 0.8, 0.6), turn)
+
+
+## Stands a scanned model somewhere. The same model is only kept in memory once.
+func _put(name: String, at: Vector3, turn := 0.0, size := 1.0, dark := false, reach := 0.0) -> void:
+	if not _props.has(name):
+		var model: Node = load("res://assets/props/%s.glb" % name).instantiate()
+		var part: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
+		_props[name] = {"mesh": part.mesh, "places": []}
+		model.free()
+	_props[name]["places"].append([Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), at), dark, reach])
 
 
 func _building(lot: Vector3, corner: Vector2) -> void:
@@ -189,10 +237,11 @@ func _building(lot: Vector3, corner: Vector2) -> void:
 	var tall := GROUND + floors * FLOOR
 	var seed_value := _random.randi() % 250 + 2
 	var stone := Color(0.85, 0.83, 0.78) * _random.randf_range(0.55, 0.95)
-	var kind := ""
-	if rooms.size() < 3 or _random.randf() < 0.42:
-		kind = ["shop", "diner", "garage"][rooms.size() % 3]
-	var base := GROUND if kind != "" else 0.0
+	var kind: String = FIRST[rooms.size()] if rooms.size() < FIRST.size() else MIX[rooms.size() % MIX.size()]
+	var names: Array = Inside.KINDS[kind]
+	var name: String = names[_used.get(kind, 0) % names.size()]
+	_used[kind] = int(_used.get(kind, 0)) + 1
+	var base := GROUND
 	for side in 4:
 		var out := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI / 2)
 		var right := Vector3.UP.cross(out)
@@ -200,7 +249,7 @@ func _building(lot: Vector3, corner: Vector2) -> void:
 		var color := Color(style / 8.0, seed_value / 255.0, wide / 64.0, 1.0 if street else 0.0)
 		_on("facade").quad(lot + out * wide * 0.5 - right * wide * 0.5 + Vector3(0, base, 0), right * wide, Vector3.UP * (tall - base), color, Rect2(0, base, wide, tall - base))
 		if street:
-			_front(lot + out * wide * 0.5, right, out, style, stone, tall, kind)
+			_front(lot + out * wide * 0.5, right, out, style, stone, tall, kind, name)
 		else:
 			_back(lot + out * wide * 0.5, right, out, tall, style)
 	# Cornice, parapet and roof.
@@ -210,13 +259,11 @@ func _building(lot: Vector3, corner: Vector2) -> void:
 		var out := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI / 2)
 		_on("stone").box(lot + out * (wide * 0.5 - 0.1) + Vector3(0, tall + 0.65, 0), Vector3(wide, 0.8, 0.3), stone * 0.8, side * PI / 2)
 	_roof(lot + Vector3(0, tall + 0.27, 0))
-	_occluder(lot, wide, 0.0 if kind == "" else Inside.HEIGHT + 0.2, tall)
-	if kind == "":
-		_wall(lot + Vector3(0, tall * 0.5, 0), Vector3(wide, tall, wide))
-		return
+	_occluder(lot, wide, Inside.HEIGHT + 0.2, tall)
 	var inside := Inside.new(self, _random)
-	inside.build(lot, corner, kind, stone, Color(style / 8.0, seed_value / 255.0, wide / 64.0, 0.0), tall)
-	rooms.append({"centre": lot, "kind": kind, "lit": inside.lit > 0.5})
+	inside.room = rooms.size()
+	inside.build(lot, corner, kind, name, stone, Color(style / 8.0, seed_value / 255.0, wide / 64.0, 0.0), tall)
+	rooms.append({"centre": lot, "corner": corner, "kind": kind, "name": name, "lit": inside.lit > 0.5, "door": lot + Vector3(0, 0, corner.y * 10.6)})
 
 
 ## What stands behind a building need not be drawn.
@@ -229,11 +276,9 @@ func _occluder(lot: Vector3, wide: float, from: float, to: float) -> void:
 	add_child(node)
 
 
-func _front(at: Vector3, right: Vector3, out: Vector3, style: int, stone: Color, tall: float, kind: String) -> void:
+func _front(at: Vector3, right: Vector3, out: Vector3, style: int, stone: Color, tall: float, kind: String, name: String) -> void:
 	var turn := atan2(out.x, out.z)
 	_on("stone").box(at + out * 0.14 + Vector3(0, GROUND - 0.22, 0), Vector3(18.3, 0.42, 0.42), stone, turn)
-	if kind == "":
-		_on("stone").box(at + out * 0.05 + Vector3(0, 0.16, 0), Vector3(18.1, 0.32, 0.22), stone * 0.6, turn)
 	if style < 2:
 		for i in 5:
 			if kind == "garage" and i == 2:
@@ -241,19 +286,16 @@ func _front(at: Vector3, right: Vector3, out: Vector3, style: int, stone: Color,
 			_on("stone").box(at + right * (-9.0 + i * 4.5) + out * 0.04 + Vector3(0, GROUND * 0.5, 0), Vector3(0.42, GROUND, 0.26), stone * 0.85, turn)
 		for level in range(3, int((tall - GROUND) / FLOOR), 3):
 			_on("stone").box(at + out * 0.05 + Vector3(0, GROUND + level * FLOOR + 0.1, 0), Vector3(18.1, 0.2, 0.24), stone * 0.9, turn)
-	if _random.randf() < 0.45 and kind != "garage":
+	if _random.randf() < 0.45 and kind in ["shop", "diner"]:
 		var slot := _random.randi() % 4
-		var cloth := Color(NEON[_random.randi() % NEON.size()]).darkened(0.6).lerp(Color(0.10, 0.09, 0.09), 0.55)
+		var cloth := Color(NEON[_random.randi() % NEON.size()]).darkened(0.65).lerp(Color(0.08, 0.075, 0.07), 0.78)
 		var middle := at + right * (-6.75 + slot * 4.5) + out * 0.75 + Vector3(0, 3.05, 0)
 		var shade := _on("paint")
 		shade.quad(middle - right * 2.0 + out * 0.6 - Vector3(0, 0.25, 0), right * 4.0, Vector3(0, 0.55, 0) - out * 1.3, cloth)
 		shade.quad(middle + right * 2.0 + out * 0.6 - Vector3(0, 0.25, 0), -right * 4.0, Vector3(0, 0.55, 0) - out * 1.3, cloth * 0.5)
 		shade.quad(middle - right * 2.0 + out * 0.6 - Vector3(0, 0.50, 0), right * 4.0, Vector3(0, 0.25, 0), cloth * 1.2)
-	if kind != "":
-		var names: Array = Inside.KINDS[kind]
-		_neon(at, right, out, names[_random.randi() % names.size()])
-	elif _random.randf() < 0.35:
-		_neon(at, right, out, SHOPS[_random.randi() % SHOPS.size()])
+	if name != "":
+		_neon(at, right, out, name)
 
 
 func _neon(at: Vector3, right: Vector3, out: Vector3, words: String) -> void:
@@ -264,9 +306,10 @@ func _neon(at: Vector3, right: Vector3, out: Vector3, words: String) -> void:
 	text.outline_size = 0
 	text.pixel_size = 0.0062
 	text.shaded = false
-	text.modulate = Color(color.r, color.g, color.b) * 1.6 + Color(0.35, 0.35, 0.35, 0)
+	text.modulate = Color(color.r, color.g, color.b) * 1.3 + Color(0.25, 0.25, 0.25, 0)
 	text.modulate.a = 1.0
 	text.visibility_range_end = 75.0
+	text.add_to_group("neon")
 	var place := at + right * _random.randf_range(-5.0, 5.0)
 	if _random.randf() < 0.5:
 		# A blade sign standing out from the wall.
@@ -279,6 +322,7 @@ func _neon(at: Vector3, right: Vector3, out: Vector3, words: String) -> void:
 			var copy: Label3D = text if way < 0 else text.duplicate()
 			copy.position = place + right * way * 0.11
 			copy.rotation.y = atan2(right.x * way, right.z * way)
+			copy.add_to_group("neon")
 			add_child(copy)
 	else:
 		text.text = words
@@ -299,7 +343,7 @@ func _back(at: Vector3, right: Vector3, out: Vector3, tall: float, style: int) -
 	for i in _random.randi_range(1, 4):
 		var level := _random.randi_range(1, maxi(1, int((tall - GROUND) / FLOOR) - 1))
 		var place := at + right * (_random.randi_range(-2, 2) * 3.0) + out * 0.32 + Vector3(0, GROUND + level * FLOOR + 0.45, 0)
-		_on("paint").box(place, Vector3(0.85, 0.6, 0.55), Color(0.42, 0.42, 0.40), turn)
+		_put("aircon", place - Vector3(0, 0.45, 0), turn)
 	if style < 2 and _random.randf() < 0.75:
 		var iron := _on("steel")
 		var x := _random.randf_range(-4.5, 4.5)
@@ -343,7 +387,7 @@ func _yard(lot: Vector3, corner: Vector2) -> void:
 	for i in 3:
 		var at := lot + Vector3(-5.6 + i * 5.6, 0, -corner.y * _random.randf_range(1.0, 3.5))
 		if containers:
-			var color: Color = [Color(0.30, 0.09, 0.05), Color(0.05, 0.14, 0.24), Color(0.10, 0.20, 0.13)][_random.randi() % 3]
+			var color: Color = [Color(0.17, 0.075, 0.05), Color(0.06, 0.10, 0.14), Color(0.10, 0.13, 0.10), Color(0.16, 0.15, 0.13)][_random.randi() % 4]
 			for level in 1 + _random.randi() % 2:
 				var base := at + Vector3(0, 1.3 + level * 2.6, 0)
 				_on("paint").box(base, Vector3(2.4, 2.55, 6.2), color)
@@ -368,12 +412,15 @@ func _alley_mouth(centre: Vector3, turn: float) -> void:
 	for i in _random.randi_range(2, 6):
 		var side := 1.0 if _random.randf() < 0.5 else -1.0
 		var at: Vector3 = place.call(side * _random.randf_range(1.55, 1.8), [4.0, 6.5, 8.5, 14.0, 16.5, 18.5][_random.randi() % 6] + _random.randf_range(-0.5, 0.5))
-		_on("rubber").ball(at + Vector3(0, 0.2, 0), Vector3(0.34, 0.26, 0.30) * _random.randf_range(0.8, 1.2), Color(0.03, 0.03, 0.035))
+		_put("trashbag" if _random.randf() < 0.7 else "cardboard", at, _random.randf() * TAU, _random.randf_range(0.85, 1.2))
 	if _random.randf() < 0.4:
 		var at: Vector3 = place.call(-1.45, 5.0)
-		for level in 2:
-			_on("paint").box(at + Vector3(0, 0.3 + level * 0.6, level * 0.05), Vector3(0.85, 0.58, 0.8), Color(0.25, 0.17, 0.10), turn + level * 0.2)
-		_wall(at + Vector3(0, 0.6, 0), Vector3(0.85, 1.2, 0.8), turn)
+		for level in 3:
+			_put("crate", at + Vector3(0, level * 0.35, 0), turn + level * 0.15)
+		_wall(at + Vector3(0, 0.6, 0), Vector3(0.85, 1.2, 0.5), turn)
+	if _random.randf() < 0.5:
+		var at: Vector3 = place.call(1.5, 11.5)
+		_put(["barrel", "bin", "tyre"][_random.randi() % 3], at, _random.randf() * TAU)
 	if _random.randf() < 0.30:
 		_first_aid(place.call(-1.93, 16.5), turn + PI / 2)
 
@@ -402,6 +449,21 @@ func _first_aid(at: Vector3, turn: float) -> void:
 	medkits.append({"position": at + Vector3(0, 0, 0.6).rotated(Vector3.UP, turn), "node": node, "used": false})
 
 
+## Something worth picking up, lying where someone left it.
+func lay(id: String, at: Vector3, turn: float, room := -1) -> void:
+	var node := Node3D.new()
+	node.position = at
+	node.rotation.y = turn
+	var model := Body.prop(id)
+	if id != "ammo":
+		model.rotation = Vector3(0, 0, PI / 2)  # on its side
+		model.position.y = 0.05
+	node.add_child(model)
+	_reach(node, 24.0)
+	add_child(node)
+	loot.append({"position": at, "id": id, "node": node, "taken": false, "room": room})
+
+
 func _street_lamp(at: Vector3, turn: float) -> void:
 	var out := Vector3(0, 0, 1).rotated(Vector3.UP, turn)
 	var pole := _on("steel")
@@ -427,10 +489,7 @@ func _lamp_tone(at: Vector2) -> float:
 
 
 func _hydrant(at: Vector3) -> void:
-	var red := Color(0.42, 0.05, 0.03)
-	_on("paint").tube(at, at + Vector3(0, 0.62, 0), 0.12, red, 10)
-	_on("paint").ball(at + Vector3(0, 0.64, 0), Vector3(0.13, 0.13, 0.13), red)
-	_on("paint").box(at + Vector3(0, 0.45, 0), Vector3(0.42, 0.11, 0.11), red)
+	_put("hydrant", at, _random.randf() * TAU)
 	_wall(at + Vector3(0, 0.4, 0), Vector3(0.3, 0.8, 0.3))
 
 
@@ -476,7 +535,7 @@ func _park_cars() -> void:
 							if turn > 0.0:
 								at = Vector3(at.z, 0, at.x)
 							if at.distance_to(Vector3(3.35, 0, 20.0)) < 8.0:
-								continue  # where every run begins
+								continue  # where the title picture is taken
 							var van := _random.randf() < 0.18
 							_car(at, turn + (0.0 if side > 0 else PI) + _random.randf_range(-0.03, 0.03), "van" if van else "car")
 
@@ -547,10 +606,26 @@ func _flush() -> void:
 					shadows.box(place * Vector3(0, 1.10, 0.2), Vector3(1.25, 0.45, 2.0), Color.WHITE, turn)
 				else:
 					shadows.box(place * Vector3(0, 1.15, 0), Vector3(1.75, 1.6, 4.8), Color.WHITE, turn)
+	for name: String in _props:
+		var mesh: Mesh = _props[name]["mesh"]
+		var long := mesh.get_aabb().size.length()
+		for place: Array in _props[name]["places"]:
+			var node := MeshInstance3D.new()
+			node.mesh = mesh
+			node.transform = place[0]
+			for i in mesh.get_surface_count():
+				var material := mesh.surface_get_material(i).resource_name
+				node.set_surface_override_material(i, Surfaces.material(material + (":dark" if place[1] and material.begins_with("prop_") else "")))
+			# Small things vanish before anyone could make them out.
+			node.visibility_range_end = place[2] if place[2] > 0.0 else clampf(long * 22.0, 16.0, 42.0)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.lod_bias = 0.7
+			add_child(node)
 	var shade := _mesh(shadows, "rubber")
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(shade)
 	_cars.clear()
+	_props.clear()
 
 
 func _reach(root: Node, meters: float) -> void:
@@ -572,9 +647,22 @@ func _lights() -> void:
 		(_lamp_pool if i < NEAR_LIGHTS else _sign_pool).append(light)
 
 
+## Everything that runs on electricity: signs, tubes and lamps.
+func _switch() -> void:
+	RenderingServer.global_shader_parameter_set("grid_on", power)
+	for sign in get_tree().get_nodes_in_group("neon"):
+		sign.visible = power > 0.3
+	for name: String in GLOWS:
+		(Surfaces.material(name) as StandardMaterial3D).emission_energy_multiplier = GLOWS[name] * power
+
+
 func update(delta: float, lamp_power: float) -> void:
 	if watcher == null:
 		return
+	if absf(_power_shown - power) > 0.01 or power > 0.0 and power < 1.0:
+		_power_shown = power
+		_switch()
+	lamp_power *= power
 	var here := watcher.global_position
 	_share(_lamps, _lamp_pool, here, func(at: Vector3) -> Vector3: return at, func(at: Vector3) -> Color: return Color("ffa35c") if at.y < 6.205 else Color("c4d8ff"), 5.0 * lamp_power, delta)
 	_share(_signs, _sign_pool, here, func(s: Dictionary) -> Vector3: return s["at"], func(s: Dictionary) -> Color: return s["color"], 1.6 * lamp_power, delta)
@@ -673,8 +761,17 @@ func room_at(at: Vector3) -> Dictionary:
 	return {}
 
 
+## The rooms of a kind, nearest first.
+func rooms_of(kind: String, from: Vector3) -> Array:
+	var found := rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == kind or r["name"] == kind)
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["centre"].distance_squared_to(from) < b["centre"].distance_squared_to(from))
+	return found
+
+
 ## 0 in a black alley, 1 under a street lamp.
 func brightness(at: Vector3) -> float:
+	if power < 0.5:
+		return 0.3
 	var room := room_at(at)
 	if not room.is_empty():
 		return 0.85 if room["lit"] else 0.1

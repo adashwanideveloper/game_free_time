@@ -28,12 +28,16 @@ jobs:
       - run: godot --headless --import
       - name: Game tests
         run: |
-          timeout 600 godot --headless --fixed-fps 60 -s tests/run.gd 2>&1 | tee test.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' test.log
+          # Every part on its own, four at a time.
+          grep -oE '"[a-z]+": _[a-z]+' tests/run.gd | cut -d'"' -f2 | xargs -P4 -I{} sh -c \
+            'timeout 400 godot --headless --fixed-fps 60 -s tests/run.gd -- --part={} > test-{}.log 2>&1 || echo "FAILED: {}" >> failed.log'
+          cat test-*.log
+          [ ! -s failed.log ] || { cat failed.log; exit 1; }
+          ! grep -E 'SCRIPT ERROR|Parse Error' test-*.log
       - name: Screenshots
         run: |
           sudo apt-get update -qq && sudo apt-get install -qq -y xvfb libgl1-mesa-dri >/dev/null
-          timeout 600 xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --fixed-fps 60 --rendering-driver opengl3 \
+          timeout 1200 xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --fixed-fps 60 --rendering-driver opengl3 \
             --audio-driver Dummy --resolution 1600x720 -- --shots="$PWD/shots" 2>&1 | tee shots.log
           ! grep -E 'SCRIPT ERROR|Parse Error' shots.log
       - uses: actions/upload-artifact@v7
@@ -122,5 +126,5 @@ jobs:
         run: >
           gh release create "v1.0.${{ github.run_number }}" Hunted24.apk TheLastBusHome.apk
           --target "${{ github.sha }}"
-          --title "Hunted: 24 Hours 1.0.${{ github.run_number }}"
+          --title "Dead Hour 1.0.${{ github.run_number }}"
           --notes-file ci/release-notes.md
