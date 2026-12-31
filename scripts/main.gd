@@ -3,6 +3,7 @@ extends Node
 
 const Match := preload("res://scripts/match.gd")
 const City := preload("res://scripts/city.gd")
+const Weather := preload("res://scripts/weather.gd")
 const Daylight := preload("res://scripts/daylight.gd")
 const Runner := preload("res://scripts/runner.gd")
 const Hunter := preload("res://scripts/hunter.gd")
@@ -25,6 +26,7 @@ const HARM := Settings.HARM
 var rules := Match.new()
 var city: City
 var daylight: Daylight
+var weather := Weather.new()
 var player: Runner
 var hunters: Array[Hunter] = []
 var camera_rig: CameraRig
@@ -68,6 +70,7 @@ func _ready() -> void:
 		var hunter := Hunter.new()
 		hunter.city = city
 		hunter.target = player
+		hunter.weather = weather
 		add_child(hunter)
 		hunter.setup(i)
 		hunters.append(hunter)
@@ -81,6 +84,9 @@ func _ready() -> void:
 	sound = Sound.new()
 	sound.ears = player
 	add_child(sound)
+	daylight.thunder.connect(func() -> void:
+		await get_tree().create_timer(_random.randf_range(0.3, 1.4)).timeout
+		sound.play("thunder", -8.0 if sound.indoors else 0.0))
 	feel = Feel.new()
 	add_child(feel)
 	player.sound.connect(func(name: String) -> void: sound.play(name))
@@ -114,7 +120,7 @@ func rules_connect() -> void:
 	rules.revealed.connect(_on_revealed)
 	rules.paid.connect(func(amount: int) -> void:
 		sound.play("cash")
-		hud.say("Hour survived: +%s" % Match.cash(amount)))
+		hud.say("Hour survived: +%s   %s" % [Match.cash(amount), Weather.ADVICE.get(weather.kind(rules.hour()), "")], 5.0))
 	rules.survived.connect(func() -> void: _finish(true))
 
 
@@ -174,6 +180,7 @@ func to_title() -> void:
 	touch.visible = false
 	menus.career = Save.read()
 	hour_shown = 19.6
+	weather.hold("CLEAR")
 	for hunter in hunters:
 		hunter.leave_town()
 	player.reset(START)
@@ -193,6 +200,7 @@ func start(contract: int) -> void:
 	rules.elapsed = 0.0
 	rules.money = 0
 	rules.setup(contract)
+	weather.setup(_random.randi(), rules.hours)
 	hud.reset()
 	hud.visible = true
 	touch.visible = true
@@ -358,9 +366,13 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if playing:
 		hour_shown = rules.time_of_day()
-	daylight.show_hour(hour_shown)
+		weather.update(rules.elapsed / Match.HOUR)
+		hud.weather = weather.kind(rules.elapsed / Match.HOUR)
+	daylight.indoors = playing and not city.room_at(camera_rig.camera.global_position).is_empty()
+	daylight.show_hour(hour_shown, weather.now, delta)
 	city.update(delta, daylight.lamp_power)
-	sound.raining = daylight.is_raining(hour_shown)
+	sound.raining = weather.now["rain"]
+	sound.indoors = daylight.indoors
 	hud.camera_yaw = camera_rig.yaw
 	if not playing:
 		return

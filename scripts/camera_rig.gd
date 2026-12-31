@@ -30,7 +30,7 @@ func _ready() -> void:
 	shape.radius = 0.18
 	_arm.shape = shape
 	_arm.spring_length = REACH
-	_arm.collision_mask = 1
+	_arm.collision_mask = 1 | 8
 	_arm.position.x = SHOULDER
 	add_child(_arm)
 	camera = Camera3D.new()

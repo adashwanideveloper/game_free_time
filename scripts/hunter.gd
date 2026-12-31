@@ -26,6 +26,7 @@ var body: Body
 var city: Node3D
 var target: Node3D
 var others: Array = []
+var weather: RefCounted
 var state := "away"  ## away, patrol, hunt, chase, search, check, strike, hit, down
 var health := 100.0
 var awareness := 0.0  ## 0 nothing, 1 certain
@@ -51,7 +52,7 @@ func setup(index: int) -> void:
 	who = CAST[index % CAST.size()]
 	_random.seed = index * 77 + 5
 	collision_layer = 4
-	collision_mask = 1
+	collision_mask = 1 | 8
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.32
@@ -162,7 +163,7 @@ func _sense(delta: float) -> void:
 	else:
 		_unseen += delta
 		awareness = maxf(0.0, awareness - delta * 0.22)
-		if gap < target.loudness() and state in ["patrol", "search", "check"]:
+		if gap < target.loudness() * weather.hearing() and state in ["patrol", "search", "check"]:
 			awareness = minf(0.9, awareness + delta * 0.9)
 			if awareness > 0.55:
 				last_known = target.global_position
@@ -182,7 +183,7 @@ func _can_see() -> bool:
 		return false
 	var eye := global_position + Vector3(0, 1.65, 0)
 	var to: Vector3 = target.global_position + Vector3(0, 0.75 if target.crouching else 1.35, 0) - eye
-	var far: float = who["sight"]
+	var far: float = who["sight"] * weather.sight()
 	if not is_chasing():
 		far *= lerpf(0.42, 1.0, city.brightness(target.global_position)) * (0.55 if target.crouching else 1.0)
 		if Vector3(to.x, 0, to.z).normalized().dot(_facing) < 0.42 and to.length() > 1.8:

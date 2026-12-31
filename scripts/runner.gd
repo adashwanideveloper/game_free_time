@@ -48,7 +48,7 @@ var _since_hurt := 99.0
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 8
 	_shape = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.32
@@ -73,6 +73,7 @@ func reset(at: Vector3) -> void:
 	hide_spot = {}
 	crouching = false
 	body.visible = true
+	_shape.disabled = false  # the last run may have ended in a hiding place
 	_set_height(STAND)
 	_begin("move")
 	body.play("Idle", 0.0)

@@ -3,6 +3,7 @@
 extends Node3D
 
 const Surfaces := preload("res://scripts/surfaces.gd")
+const Inside := preload("res://scripts/inside.gd")
 
 const PITCH := 56.0  ## from one street to the next; the shaders use the same number
 const BLOCKS := 4
@@ -12,18 +13,20 @@ const FRONT := 20.0  ## block centre to building line
 const FLOOR := 3.3
 const GROUND := 4.4
 const NEAR_LIGHTS := 4
-const SHOPS := ["HOTEL", "24H DINER", "PHARMACY", "PAWN SHOP", "LIQUOR", "NOODLE BAR", "LAUNDRY", "ARCADE", "TATTOO", "GARAGE", "CINEMA", "KARAOKE"]
+const SHOPS := ["HOTEL", "ARCADE", "TATTOO", "CINEMA", "CASINO", "LOANS", "BARBER"]  ## closed for the hunt
 const NEON := ["ff3b5c", "38c8ff", "53ff9c", "ffb02e", "d65bff", "ff6a2a"]
 
 var hides: Array[Dictionary] = []  ## {position, front, kind, taken}
 var medkits: Array[Dictionary] = []  ## {position, node, used}
 var starts: Array[Vector3] = []  ## open corners, good for arrivals
+var rooms: Array[Dictionary] = []  ## buildings you can enter: {centre, kind, lit}
 var watcher: Node3D
 var grid := AStarGrid2D.new()
 
 var _random := RandomNumberGenerator.new()
 var _builders := {}
 var _solids: StaticBody3D
+var _panes: StaticBody3D
 var _lamps: Array[Vector3] = []
 var _signs: Array[Dictionary] = []
 var _lamp_pool: Array[OmniLight3D] = []
@@ -101,6 +104,9 @@ func build(seed_number: int) -> void:
 	_solids = StaticBody3D.new()
 	_solids.collision_layer = 1
 	add_child(_solids)
+	_panes = StaticBody3D.new()
+	_panes.collision_layer = 8  ## stops people, not eyes
+	add_child(_panes)
 	_wall(Vector3(0, -0.5, 0), Vector3(HALF * 2 + 60, 1, HALF * 2 + 60))
 	grid.region = Rect2i(int(-LIMIT), int(-LIMIT), int(LIMIT * 2) + 1, int(LIMIT * 2) + 1)
 	grid.cell_size = Vector2.ONE
@@ -146,6 +152,16 @@ func _wall(at: Vector3, size: Vector3, turn := 0.0) -> void:
 	grid.fill_solid_region(Rect2i(from, to - from + Vector2i.ONE).intersection(grid.region), true)
 
 
+func _glass(at: Vector3, size: Vector3, turn: float) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = at
+	shape.rotation.y = turn
+	_panes.add_child(shape)
+
+
 func _block(centre: Vector3) -> void:
 	_on("ground").quad(centre + Vector3(-PITCH / 2, 0, PITCH / 2), Vector3(PITCH, 0, 0), Vector3(0, 0, -PITCH), Color.WHITE)
 	for x in [-1.0, 1.0]:
@@ -173,14 +189,18 @@ func _building(lot: Vector3, corner: Vector2) -> void:
 	var tall := GROUND + floors * FLOOR
 	var seed_value := _random.randi() % 250 + 2
 	var stone := Color(0.85, 0.83, 0.78) * _random.randf_range(0.55, 0.95)
+	var kind := ""
+	if rooms.size() < 3 or _random.randf() < 0.42:
+		kind = ["shop", "diner", "garage"][rooms.size() % 3]
+	var base := GROUND if kind != "" else 0.0
 	for side in 4:
 		var out := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI / 2)
 		var right := Vector3.UP.cross(out)
 		var street := out.x * corner.x + out.z * corner.y > 0.5
 		var color := Color(style / 8.0, seed_value / 255.0, wide / 64.0, 1.0 if street else 0.0)
-		_on("facade").quad(lot + out * wide * 0.5 - right * wide * 0.5, right * wide, Vector3.UP * tall, color, Rect2(0, 0, wide, tall))
+		_on("facade").quad(lot + out * wide * 0.5 - right * wide * 0.5 + Vector3(0, base, 0), right * wide, Vector3.UP * (tall - base), color, Rect2(0, base, wide, tall - base))
 		if street:
-			_front(lot + out * wide * 0.5, right, out, style, stone, tall)
+			_front(lot + out * wide * 0.5, right, out, style, stone, tall, kind)
 		else:
 			_back(lot + out * wide * 0.5, right, out, tall, style)
 	# Cornice, parapet and roof.
@@ -190,33 +210,54 @@ func _building(lot: Vector3, corner: Vector2) -> void:
 		var out := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI / 2)
 		_on("stone").box(lot + out * (wide * 0.5 - 0.1) + Vector3(0, tall + 0.65, 0), Vector3(wide, 0.8, 0.3), stone * 0.8, side * PI / 2)
 	_roof(lot + Vector3(0, tall + 0.27, 0))
-	_wall(lot + Vector3(0, tall * 0.5, 0), Vector3(wide, tall, wide))
+	_occluder(lot, wide, 0.0 if kind == "" else Inside.HEIGHT + 0.2, tall)
+	if kind == "":
+		_wall(lot + Vector3(0, tall * 0.5, 0), Vector3(wide, tall, wide))
+		return
+	var inside := Inside.new(self, _random)
+	inside.build(lot, corner, kind, stone, Color(style / 8.0, seed_value / 255.0, wide / 64.0, 0.0), tall)
+	rooms.append({"centre": lot, "kind": kind, "lit": inside.lit > 0.5})
 
 
-func _front(at: Vector3, right: Vector3, out: Vector3, style: int, stone: Color, tall: float) -> void:
+## What stands behind a building need not be drawn.
+func _occluder(lot: Vector3, wide: float, from: float, to: float) -> void:
+	var box := BoxOccluder3D.new()
+	box.size = Vector3(wide - 0.4, to - from - 0.2, wide - 0.4)
+	var node := OccluderInstance3D.new()
+	node.occluder = box
+	node.position = lot + Vector3(0, (from + to) * 0.5, 0)
+	add_child(node)
+
+
+func _front(at: Vector3, right: Vector3, out: Vector3, style: int, stone: Color, tall: float, kind: String) -> void:
 	var turn := atan2(out.x, out.z)
 	_on("stone").box(at + out * 0.14 + Vector3(0, GROUND - 0.22, 0), Vector3(18.3, 0.42, 0.42), stone, turn)
-	_on("stone").box(at + out * 0.05 + Vector3(0, 0.16, 0), Vector3(18.1, 0.32, 0.22), stone * 0.6, turn)
+	if kind == "":
+		_on("stone").box(at + out * 0.05 + Vector3(0, 0.16, 0), Vector3(18.1, 0.32, 0.22), stone * 0.6, turn)
 	if style < 2:
 		for i in 5:
+			if kind == "garage" and i == 2:
+				continue
 			_on("stone").box(at + right * (-9.0 + i * 4.5) + out * 0.04 + Vector3(0, GROUND * 0.5, 0), Vector3(0.42, GROUND, 0.26), stone * 0.85, turn)
 		for level in range(3, int((tall - GROUND) / FLOOR), 3):
 			_on("stone").box(at + out * 0.05 + Vector3(0, GROUND + level * FLOOR + 0.1, 0), Vector3(18.1, 0.2, 0.24), stone * 0.9, turn)
-	if _random.randf() < 0.45:
+	if _random.randf() < 0.45 and kind != "garage":
 		var slot := _random.randi() % 4
-		var cloth := Color(NEON[_random.randi() % NEON.size()]).darkened(0.6)
+		var cloth := Color(NEON[_random.randi() % NEON.size()]).darkened(0.6).lerp(Color(0.10, 0.09, 0.09), 0.55)
 		var middle := at + right * (-6.75 + slot * 4.5) + out * 0.75 + Vector3(0, 3.05, 0)
 		var shade := _on("paint")
 		shade.quad(middle - right * 2.0 + out * 0.6 - Vector3(0, 0.25, 0), right * 4.0, Vector3(0, 0.55, 0) - out * 1.3, cloth)
 		shade.quad(middle + right * 2.0 + out * 0.6 - Vector3(0, 0.25, 0), -right * 4.0, Vector3(0, 0.55, 0) - out * 1.3, cloth * 0.5)
 		shade.quad(middle - right * 2.0 + out * 0.6 - Vector3(0, 0.50, 0), right * 4.0, Vector3(0, 0.25, 0), cloth * 1.2)
-	if _random.randf() < 0.5:
-		_neon(at, right, out)
+	if kind != "":
+		var names: Array = Inside.KINDS[kind]
+		_neon(at, right, out, names[_random.randi() % names.size()])
+	elif _random.randf() < 0.35:
+		_neon(at, right, out, SHOPS[_random.randi() % SHOPS.size()])
 
 
-func _neon(at: Vector3, right: Vector3, out: Vector3) -> void:
+func _neon(at: Vector3, right: Vector3, out: Vector3, words: String) -> void:
 	var color := Color(NEON[_random.randi() % NEON.size()])
-	var words: String = SHOPS[_random.randi() % SHOPS.size()]
 	var text := Label3D.new()
 	text.font = preload("res://assets/ui/barlow.woff2")
 	text.font_size = 96
@@ -253,7 +294,7 @@ func _back(at: Vector3, right: Vector3, out: Vector3, tall: float, style: int) -
 	var turn := atan2(out.x, out.z)
 	var dark := Color(0.30, 0.30, 0.31)
 	for i in 3:
-		var x := _random.randf_range(-8.0, 8.0)
+		var x := _random.randf_range(1.6, 8.0) * (1.0 if _random.randf() < 0.5 else -1.0)
 		_on("steel").tube(at + right * x + out * 0.12, at + right * x + out * 0.12 + Vector3(0, tall, 0), 0.055, dark)
 	for i in _random.randi_range(1, 4):
 		var level := _random.randi_range(1, maxi(1, int((tall - GROUND) / FLOOR) - 1))
@@ -322,11 +363,11 @@ func _alley_mouth(centre: Vector3, turn: float) -> void:
 	var place := func(x: float, z: float) -> Vector3: return centre + Vector3(x, 0, z).rotated(Vector3.UP, turn)
 	if _random.randf() < 0.55:
 		var side := 1.0 if _random.randf() < 0.5 else -1.0
-		var at: Vector3 = place.call(side * 1.38, _random.randf_range(9.0, 15.0))
+		var at: Vector3 = place.call(side * 1.38, _random.randf_range(13.4, 17.0))
 		_dumpster(at, turn - side * PI / 2)
 	for i in _random.randi_range(2, 6):
 		var side := 1.0 if _random.randf() < 0.5 else -1.0
-		var at: Vector3 = place.call(side * _random.randf_range(1.55, 1.8), _random.randf_range(3.0, 18.5))
+		var at: Vector3 = place.call(side * _random.randf_range(1.55, 1.8), [4.0, 6.5, 8.5, 14.0, 16.5, 18.5][_random.randi() % 6] + _random.randf_range(-0.5, 0.5))
 		_on("rubber").ball(at + Vector3(0, 0.2, 0), Vector3(0.34, 0.26, 0.30) * _random.randf_range(0.8, 1.2), Color(0.03, 0.03, 0.035))
 	if _random.randf() < 0.4:
 		var at: Vector3 = place.call(-1.45, 5.0)
@@ -434,6 +475,8 @@ func _park_cars() -> void:
 							var at := Vector3(line * PITCH - HALF + side * 3.35, 0, middle + slot + _random.randf_range(-0.4, 0.4))
 							if turn > 0.0:
 								at = Vector3(at.z, 0, at.x)
+							if at.distance_to(Vector3(3.35, 0, 20.0)) < 8.0:
+								continue  # where every run begins
 							var van := _random.randf() < 0.18
 							_car(at, turn + (0.0 if side > 0 else PI) + _random.randf_range(-0.03, 0.03), "van" if van else "car")
 
@@ -477,10 +520,14 @@ func _flush() -> void:
 	for key: String in _builders:
 		var material := key.get_slice(":", 1)
 		var node := _mesh(_builders[key], material)
-		if material in ["ground", "alarm", "lamp_warm", "lamp_cold", "rubber"]:
+		if material in ["ground", "alarm", "lamp_warm", "lamp_cold", "rubber", "pane", "tube", "cooler"] or material.begins_with("indoor"):
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if material in ["indoor_item", "tube", "cooler"]:
+			node.visibility_range_end = 85.0
 		add_child(node)
 	_builders.clear()
+	# Cars are detailed; their shadows are plain boxes, which nobody notices and phones like.
+	var shadows := Builder.new()
 	for kind: String in _cars:
 		var mesh: Mesh = _cars[kind]["mesh"]
 		for chunk: String in _cars[kind]["places"]:
@@ -491,8 +538,18 @@ func _flush() -> void:
 				for i in mesh.get_surface_count():
 					var name := mesh.surface_get_material(i).resource_name
 					node.set_surface_override_material(i, Surfaces.material(chunk.get_slice("@", 0) if name == "paint" else name))
-				node.visibility_range_end = 120.0
+				node.visibility_range_end = 95.0
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(node)
+				var turn := place.basis.get_euler().y
+				if kind == "car":
+					shadows.box(place * Vector3(0, 0.62, 0), Vector3(1.62, 0.55, 4.1), Color.WHITE, turn)
+					shadows.box(place * Vector3(0, 1.10, 0.2), Vector3(1.25, 0.45, 2.0), Color.WHITE, turn)
+				else:
+					shadows.box(place * Vector3(0, 1.15, 0), Vector3(1.75, 1.6, 4.8), Color.WHITE, turn)
+	var shade := _mesh(shadows, "rubber")
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shade)
 	_cars.clear()
 
 
@@ -557,7 +614,7 @@ func _cell(at: Vector3) -> Vector2i:
 	var cell := Vector2i(roundi(at.x), roundi(at.z)).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
 	if not grid.is_point_solid(cell):
 		return cell
-	for ring in range(1, 8):
+	for ring in range(1, 12):
 		var best := cell
 		var closest := INF
 		for x in range(-ring, ring + 1):
@@ -608,7 +665,18 @@ func away_from(from: Vector3, far: float, random: RandomNumberGenerator) -> Vect
 	return open_place(best)
 
 
+## The building someone is inside, or an empty dictionary.
+func room_at(at: Vector3) -> Dictionary:
+	for room in rooms:
+		if absf(at.x - room["centre"].x) < 9.0 and absf(at.z - room["centre"].z) < 9.0:
+			return room
+	return {}
+
+
 ## 0 in a black alley, 1 under a street lamp.
 func brightness(at: Vector3) -> float:
+	var room := room_at(at)
+	if not room.is_empty():
+		return 0.85 if room["lit"] else 0.1
 	var inside := FRONT - maxf(absf(fposmod(at.x + HALF, PITCH) - PITCH / 2), absf(fposmod(at.z + HALF, PITCH) - PITCH / 2))
 	return 1.0 - smoothstep(0.0, 5.0, inside)

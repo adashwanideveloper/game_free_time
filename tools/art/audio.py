@@ -237,6 +237,10 @@ def effects():
     t = time(1.2)
     warm = sum(np.sin(2 * np.pi * f * t) for f in (293.7, 440, 587.3)) * np.clip(t * 6, 0, 1) * np.exp(-t * 3.5)
     save("heal", room(warm + band(noise(1.2), 1500, 6000) * decay(t, 18) * 0.5, 0.8, 0.3), 0.6)
+    t = time(5.0)
+    roll = band(noise(5.0), 25, 170) * np.exp(-t * 0.9) * (0.55 + 0.45 * np.interp(t, np.linspace(0, 5, 26), rng.random(26)))
+    crack = band(noise(5.0), 300, 5000) * decay(t, 11) * 0.35
+    save("thunder", soft(roll * 2.4 + crack, 1.4), 0.9, 2)
     t = time(2.6)
     save("caught", room(soft(sweep(t, 90, 26, 3) * decay(t, 1.5) * 2 + modes(t, 73.4, [1, 1.06, 1.5, 2.02], 1.2), 1.6), 2.0, 0.4))
 

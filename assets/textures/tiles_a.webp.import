@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dalu0brc40qj2"
-path.s3tc="res://.godot/imported/asphalt_r.webp-567b7471cc985c32f89f76147d346027.s3tc.ctex"
-path.etc2="res://.godot/imported/asphalt_r.webp-567b7471cc985c32f89f76147d346027.etc2.ctex"
+uid="uid://b2rntufvid2p5"
+path.s3tc="res://.godot/imported/tiles_a.webp-aee194a1ac74d43732e328c40f7afc39.s3tc.ctex"
+path.etc2="res://.godot/imported/tiles_a.webp-aee194a1ac74d43732e328c40f7afc39.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/asphalt_r.webp"
-dest_files=["res://.godot/imported/asphalt_r.webp-567b7471cc985c32f89f76147d346027.s3tc.ctex", "res://.godot/imported/asphalt_r.webp-567b7471cc985c32f89f76147d346027.etc2.ctex"]
+source_file="res://assets/textures/tiles_a.webp"
+dest_files=["res://.godot/imported/tiles_a.webp-aee194a1ac74d43732e328c40f7afc39.s3tc.ctex", "res://.godot/imported/tiles_a.webp-aee194a1ac74d43732e328c40f7afc39.etc2.ctex"]
 
 [params]
 

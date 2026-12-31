@@ -1,13 +1,14 @@
 ## Plays the effects and mixes the music. Everything in assets/audio comes from tools/art/audio.py.
 extends Node
 
-const EFFECTS := ["step0", "step1", "step2", "swoosh", "swoosh_heavy", "hit", "hit_heavy", "hurt", "thud", "click", "lid", "reveal", "beep", "radio", "cash", "heal", "caught"]
+const EFFECTS := ["step0", "step1", "step2", "swoosh", "swoosh_heavy", "hit", "hit_heavy", "hurt", "thud", "click", "lid", "reveal", "beep", "radio", "cash", "heal", "caught", "thunder"]
 const LOUDNESS := {"step": -15.0, "swoosh": -10.0, "swoosh_heavy": -8.0, "click": -10.0, "beep": -10.0, "radio": -9.0, "hurt": -5.0, "reveal": -2.0, "cash": -6.0}
 const LOOPS := {"city": -13.0, "rain": -15.0, "music_quiet": -10.0, "music_hunt": -9.0, "music_chase": -6.0, "heart": -4.0}
 const SILENT := -60.0
 
 var mood := ""  ## "", "quiet", "hunt" or "chase"
-var raining := false
+var raining := 0.0
+var indoors := false
 var heartbeat := false
 var ears: Node3D
 var _sounds := {}
@@ -56,7 +57,7 @@ func play_at(sound_name: String, at: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
-	var wanted := {"city": LOOPS["city"], "rain": LOOPS["rain"] if raining else SILENT, "heart": LOOPS["heart"] if heartbeat else SILENT}
+	var wanted := {"city": LOOPS["city"] - (8.0 if indoors else 0.0), "rain": LOOPS["rain"] + 5.0 * raining - (11.0 if indoors else 0.0) if raining > 0.05 else SILENT, "heart": LOOPS["heart"] if heartbeat else SILENT}
 	for name in ["quiet", "hunt", "chase"]:
 		wanted["music_" + name] = LOOPS["music_" + name] if mood == name else SILENT
 	for loop in _loops:

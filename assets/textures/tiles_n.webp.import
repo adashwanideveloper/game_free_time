@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cplw0g1w6s656"
-path.s3tc="res://.godot/imported/paving_r.webp-8ec120c7633a29f53d5867094add45a6.s3tc.ctex"
-path.etc2="res://.godot/imported/paving_r.webp-8ec120c7633a29f53d5867094add45a6.etc2.ctex"
+uid="uid://crenw24bu13ix"
+path.s3tc="res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.s3tc.ctex"
+path.etc2="res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/paving_r.webp"
-dest_files=["res://.godot/imported/paving_r.webp-8ec120c7633a29f53d5867094add45a6.s3tc.ctex", "res://.godot/imported/paving_r.webp-8ec120c7633a29f53d5867094add45a6.etc2.ctex"]
+source_file="res://assets/textures/tiles_n.webp"
+dest_files=["res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.s3tc.ctex", "res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.etc2.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

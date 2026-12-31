@@ -22,7 +22,7 @@ func _ready() -> void:
 			Settings.quality = int(argument.trim_prefix("--quality="))
 	_main._apply_settings()
 	DirAccess.make_dir_recursive_absolute(_folder)
-	var scenes := {"01": _title, "02": _street, "03": _alley, "04": _chase, "05": _fight, "06": _reveal, "07": _hiding, "08": _day, "09": _dusk, "10": _menus, "11": _caught}
+	var scenes := {"01": _title, "02": _street, "03": _alley, "04": _chase, "05": _fight, "06": _reveal, "07": _hiding, "08": _day, "09": _dusk, "10": _menus, "11": _caught, "20": _shop, "21": _diner, "22": _garage, "23": _fog, "24": _storm}
 	for key: String in scenes:
 		if only.is_empty() or key in only:
 			await scenes[key].call()
@@ -47,7 +47,7 @@ func _shot(shot_name: String) -> void:
 
 
 ## Starts a run at a given moment and place, with every hunter under our control.
-func _run(contract: int, seconds: float, at: Vector3, yaw: float, pitch := -0.08) -> void:
+func _run(contract: int, seconds: float, at: Vector3, yaw: float, pitch := -0.08, sky := "RAIN") -> void:
 	_main.start(contract)
 	_main.rules.elapsed = seconds
 	_main.rules.money = _main.rules.total(_main.rules.hour())
@@ -60,6 +60,7 @@ func _run(contract: int, seconds: float, at: Vector3, yaw: float, pitch := -0.08
 	_main.camera_rig.pitch = pitch
 	_main.camera_rig.snap()
 	_main.hud.say("", 0.0)
+	_main.weather.hold(sky)
 
 
 func _hunter(index: int, at: Vector3, chasing := true) -> Node:
@@ -78,7 +79,7 @@ func _title() -> void:
 
 
 func _street() -> void:
-	_run(1, 95.0, Vector3(3.6, 0.05, 36.0), 0.05)
+	_run(1, 95.0, Vector3(1.4, 0.05, 36.0), -0.12)
 	await _wait(1.0)
 	await _shot("02-street")
 
@@ -105,8 +106,8 @@ func _chase() -> void:
 
 
 func _fight() -> void:
-	_run(1, 260.0, Vector3(2.5, 0.05, 22.0), 0.95)
-	var hunter := _hunter(1, Vector3(1.7, 0.05, 20.4))
+	_run(1, 260.0, Vector3(0.6, 0.05, 28.0), 0.5)
+	var hunter := _hunter(1, Vector3(0.0, 0.05, 26.5))
 	hunter._cooldown = 9.0
 	await _wait(0.5)
 	_main.controls.press("attack")
@@ -134,13 +135,13 @@ func _hiding() -> void:
 
 
 func _day() -> void:
-	_run(2, 100.0, Vector3(1.0, 0.05, 50.0), 0.0)
+	_run(2, 100.0, Vector3(1.0, 0.05, 50.0), 0.0, -0.08, "CLEAR")
 	await _wait(1.0)
 	await _shot("08-day")
 
 
 func _dusk() -> void:
-	_run(0, 30.0, Vector3(-52.6, 0.05, 40.0), 0.25)
+	_run(0, 30.0, Vector3(-52.6, 0.05, 40.0), 0.25, -0.08, "CLEAR")
 	await _wait(1.0)
 	await _shot("09-dusk")
 
@@ -162,3 +163,44 @@ func _caught() -> void:
 	_main._results()
 	await _wait(0.2)
 	await _shot("13-caught")
+
+
+## Stands inside the first building of a kind, looking at the streets or back into the room.
+func _inside(kind: String, contract: int, seconds: float, u: float, v: float, look: Vector2, sky: String) -> Vector3:
+	var room: Dictionary = _main.city.rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == kind and r["lit"])[0]
+	var centre: Vector3 = room["centre"]
+	var corner := Vector2(1 if fposmod(centre.x + 112.0, 56.0) > 28.0 else -1, 1 if fposmod(centre.z + 112.0, 56.0) > 28.0 else -1)
+	_run(contract, seconds, centre + Vector3(u * corner.x, 0.05, v * corner.y), atan2(-look.x * corner.x, -look.y * corner.y), -0.08, sky)
+	return centre
+
+
+func _shop() -> void:
+	_inside("shop", 1, 150.0, 0.0, -5.0, Vector2(0.25, 1.0), "RAIN")
+	await _wait(0.8)
+	await _shot("20-shop")
+
+
+func _diner() -> void:
+	_inside("diner", 1, 200.0, 6.9, 0.0, Vector2(-1.0, -0.35), "RAIN")
+	await _wait(0.8)
+	await _shot("21-diner")
+
+
+func _garage() -> void:
+	_inside("garage", 1, 200.0, -6.0, 0.0, Vector2(1.0, 0.2), "RAIN")
+	await _wait(0.8)
+	await _shot("22-garage")
+
+
+func _fog() -> void:
+	_run(2, 1000.0, Vector3(1.0, 0.05, -20.0), 0.0, -0.06, "FOG")
+	_hunter(0, Vector3(-1.5, 0.05, -34.0), false)
+	await _wait(1.0)
+	await _shot("23-fog")
+
+
+func _storm() -> void:
+	_run(1, 200.0, Vector3(-1.0, 0.05, -76.0), PI, -0.04, "STORM")
+	await _wait(1.0)
+	_main.daylight.strike()
+	await _shot("24-storm")

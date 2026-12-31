@@ -2,6 +2,7 @@
 // so a thousand lamps cost no real lights at all, and a cheap reflection of the sky.
 global uniform float lamp_power;
 global uniform float wetness;
+global uniform float rain;
 global uniform vec4 sky_low : source_color;
 global uniform vec4 sky_high : source_color;
 
@@ -54,6 +55,26 @@ void street_light(vec3 p, vec3 n, vec3 v, float gloss, out vec3 diffuse, out vec
 	shine *= lamp_power * open;
 	// What the wet streets and lit windows throw back, so no corner is ever pure black.
 	diffuse += vec3(0.13, 0.155, 0.225) * lamp_power * (0.75 + 0.25 * n.y);
+}
+
+// The four ceiling lamps of a building you can enter. `b` is the place in the block, `q` in the building.
+vec3 room_light(vec3 p, vec3 n, vec3 v, float gloss, out vec2 b, out vec2 q, out vec3 shine) {
+	vec2 block = (floor(p.xz / PITCH) + 0.5) * PITCH;
+	b = p.xz - block;
+	vec2 side = vec2(b.x < 0.0 ? -1.0 : 1.0, b.y < 0.0 ? -1.0 : 1.0);
+	q = b - side * 11.0;
+	vec3 tint = hash21(block + side * 11.0 + 200.0) < 0.45 ? vec3(1.0, 0.80, 0.56) : vec3(0.82, 0.93, 1.0);
+	vec3 light = vec3(0.36);
+	shine = vec3(0.0);
+	for (int i = 0; i < 4; i++) {
+		vec3 to = vec3(i < 2 ? -4.5 : 4.5, 3.5, (i & 1) == 0 ? -4.5 : 4.5) - vec3(q.x, p.y, q.y);
+		float d2 = dot(to, to);
+		vec3 l = to * inversesqrt(d2);
+		float power = 12.0 / (4.0 + d2);
+		light += power * max(0.0, dot(n, l) * 0.75 + 0.25);
+		shine += tint * power * pow(max(dot(n, normalize(l + v)), 0.0), gloss);
+	}
+	return light * tint;
 }
 
 vec3 sky_mirror(vec3 v, vec3 n) {

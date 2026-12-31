@@ -24,9 +24,11 @@ All taken in the game itself.
 | | |
 | --- | --- |
 | ![The chase](docs/screenshots/04-chase.webp) **Run.** Two hunters behind you in the rain. | ![The fight](docs/screenshots/05-fight.webp) **Fight.** When there is no way out. |
-| ![The alley](docs/screenshots/03-alley.webp) **Hide.** Stay low and out of the light. | ![The reveal](docs/screenshots/06-reveal.webp) **The reveal.** Every hour, they know. |
-| ![Night street](docs/screenshots/02-street.webp) **Night.** Rain, street lamps, lit windows. | ![Day](docs/screenshots/08-day.webp) **Day.** Nowhere to hide in the open. |
-| ![Dusk](docs/screenshots/09-dusk.webp) **Dusk.** The light changes with the clock. | ![Contracts](docs/screenshots/10-contracts.webp) **Contracts.** 6, 12 or 24 hours. |
+| ![Shop](docs/screenshots/20-shop.webp) **Go inside.** In by the alley, out by the street. | ![Parking garage](docs/screenshots/22-garage.webp) **Hide.** Vans, lockers and bins. |
+| ![The reveal](docs/screenshots/06-reveal.webp) **The reveal.** Every hour, they know. | ![Diner](docs/screenshots/21-diner.webp) **Diners.** Booths to duck behind. |
+| ![Fog](docs/screenshots/23-fog.webp) **Fog.** They cannot see far. Nor can you. | ![Storm](docs/screenshots/24-storm.webp) **Storms.** Thunder covers your steps. |
+| ![The alley](docs/screenshots/03-alley.webp) **Alleys.** Stay low and out of the light. | ![Day](docs/screenshots/08-day.webp) **Day.** Nowhere to hide in the open. |
+| ![Night street](docs/screenshots/02-street.webp) **Night.** Street lamps and lit windows. | ![Contracts](docs/screenshots/10-contracts.webp) **Contracts.** 6, 12 or 24 hours. |
 
 ## Install on Android
 
@@ -48,10 +50,12 @@ One hour of the hunt is one minute of play.
 | Roll arrow | Roll. Punches miss you while you roll |
 | Crouching figure | Sneak. Silent, and harder to see |
 | Double arrow | Jump |
-| Hand | Hide in a bin or van, or use first aid |
+| Hand | Hide in a bin, van or locker, or use first aid |
 
-- **The map** shows hiding places in blue and first aid in green. For six seconds after a reveal it shows the hunters too.
+- **The map** shows buildings you can enter in gold, hiding places in blue and first aid in green. For six seconds after a reveal it shows the hunters too.
 - **They look and listen.** Darkness and crouching shorten how far they see; sprinting carries through the streets.
+- **The weather** changes every hour. Rain and storms cover the sound of your steps, fog shortens how far they see.
+- **Buildings** have doors to the street and to the alley. Hunters see in through the windows, and come in after you.
 - **They search.** Lose them and they check the places near where they last saw you.
 - **They get up again.** A beaten hunter is out cold for a while, not for good.
 - **More arrive** as the hours pass, up to six.
@@ -61,7 +65,7 @@ On a computer: WASD, drag the mouse to look, Shift to sprint, J punch, Q roll, C
 ## Roadmap
 
 - [x] **Step 1.** New game: the city, the clock and the money, hunters, hiding, basic fighting
-- [ ] **Step 2.** More realistic city: photographed materials, places to go inside, more weather
+- [x] **Step 2.** More realistic city: photographed materials, buildings to go inside, weather
 - [ ] **Step 3.** Deeper fighting and weapons
 - [ ] **Step 4.** Hunters with their own skills; being captured alive, and breaking free
 - [ ] **Step 5.** Safe houses, shops, a phone, spending the money, vehicles
@@ -79,7 +83,7 @@ godot --fixed-fps 60 --resolution 1600x720 -- --shots="$PWD/shots"
 
 | Folder | Contents |
 | --- | --- |
-| `scripts/` | The game: `match.gd` rules, `city.gd` streets, `runner.gd` player, `hunter.gd` hunters |
+| `scripts/` | The game: `match.gd` rules, `city.gd` streets, `inside.gd` buildings, `runner.gd` player, `hunter.gd` hunters, `weather.gd` |
 | `shaders/` | Buildings with real rooms behind the glass, wet streets, lamps, sky |
 | `tools/art/` | Scripts that make the people, cars, textures, sounds and icons |
 | `tests/` | Automatic tests, also run by GitHub on every change |
