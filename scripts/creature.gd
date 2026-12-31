@@ -8,7 +8,7 @@ signal went_down(creature: Node3D)
 signal woke(creature: Node3D)
 
 const KINDS := {
-	"hollow": {"name": "THE HOLLOW", "health": 90.0, "walk": 1.35, "run": 5.4, "damage": 17.0, "reach": 1.6},
+	"hollow": {"name": "THE HOLLOW", "health": 90.0, "walk": 1.6, "run": 7.1, "damage": 20.0, "reach": 1.6},
 	"mourner": {"name": "THE MOURNER", "health": 200.0, "walk": 6.4, "run": 7.6, "damage": 45.0, "reach": 1.35},
 	"keeper": {"name": "THE KEEPER", "health": 1500.0, "walk": 2.5, "run": 3.5, "damage": 55.0, "reach": 2.2},
 }
@@ -142,7 +142,7 @@ func _begin_strike() -> void:
 
 func _wander(delta: float) -> void:
 	# They feel footsteps, and light.
-	var near: float = maxf(target.loudness() * 1.1, 11.0 if target.light_on else 6.0)
+	var near: float = maxf(target.loudness() * 1.5, 13.0 if target.light_on else 6.5)
 	if kind != "hollow" or (gap() < near and not target.is_hidden()):
 		last_known = target.global_position
 		_go_to("hunt")
@@ -176,7 +176,7 @@ func _hunt(delta: float) -> void:
 	if _reaches() and _cooldown <= 0.0:
 		_begin_strike()
 		return
-	if kind == "hollow" and gap() < 6.5 and _cooldown <= 0.0 and not target.is_hidden() and city.clear_walk(global_position, target.global_position):
+	if kind == "hollow" and gap() < (9.0 if target.sprinting else 6.5) and _cooldown <= 0.0 and not target.is_hidden() and city.clear_walk(global_position, target.global_position):
 		sound.emit("moan", global_position)
 		_go_to("lunge")
 		return
@@ -194,15 +194,27 @@ func _hunt(delta: float) -> void:
 		_stop(delta)
 		_gait(0.0)
 	else:
-		_travel(goal, who["run"] if kind != "hollow" and gap() > 12.0 else who["walk"] * (1.5 if kind == "hollow" else 1.0), delta)
+		_travel(goal, who["run"] if kind != "hollow" and gap() > 12.0 else who["walk"] * _haste(), delta)
+
+
+## Running wakes something in them: the louder the steps, the faster they come.
+func _haste() -> float:
+	if kind != "hollow":
+		return 1.0
+	return 2.6 if target.sprinting and gap() < 24.0 else 1.6
 
 
 func _strike(delta: float) -> void:
-	var lands: float = {"hollow": 0.42, "mourner": 0.16, "keeper": 0.62}[kind]
+	var lands: float = {"hollow": 0.34, "mourner": 0.16, "keeper": 0.62}[kind]
 	body.swing_at(_time)
 	_stop(delta)
-	if _time < lands - 0.15:
+	if _time < lands - 0.08:
 		_facing = _to(target.global_position)
+		if kind == "hollow" and gap() > 1.0:
+			# Falls on whoever is running, instead of stopping to swing.
+			var speed := 6.4 if target.velocity.length() > 4.0 else 2.6
+			velocity.x = _facing.x * speed
+			velocity.z = _facing.z * speed
 	if not _landed and _time >= lands:
 		_landed = true
 		if hits_player(float(who["reach"]) + 0.45, who["damage"], 0.4):

@@ -421,7 +421,7 @@ func _on_three() -> void:
 	weather.turn("DEAD")
 	player.light_on = true
 	_chime = CHIME * 0.6
-	_arrivals = 5.0
+	_arrivals = 2.5
 	create_tween().tween_property(city, "power", 0.0, 1.4)
 	create_tween().tween_property(daylight, "dead", 1.0, 2.2)
 
@@ -850,6 +850,11 @@ func _send(delta: float) -> void:
 					hunter.alert(player.global_position, true)
 				return
 		return
+	_arrivals = 1.1
+	# Whoever is left behind turns up again further on.
+	for creature in creatures:
+		if creature.is_active() and creature.kind != "keeper" and creature.gap() > 34.0 and not player.is_hidden():
+			creature.leave_town()
 	for kind in ["hollow", "mourner", "keeper"]:
 		var wanted: int = int(stage.get(kind, 0))
 		if kind == "keeper" and _keeper_down:
@@ -861,7 +866,7 @@ func _send(delta: float) -> void:
 			continue
 		for creature: Creature in those:
 			if creature.state == "away":
-				var at := _unseen_place(17.0 if kind == "hollow" else 27.0, 36.0)
+				var at := _unseen_place(13.0 if kind == "hollow" else 20.0, 30.0)
 				if at == Vector3.INF:
 					return
 				creature.mortal = kind != "keeper" or stage.get("mortal", false)
@@ -877,11 +882,15 @@ func _send(delta: float) -> void:
 func _unseen_place(near: float, far: float) -> Vector3:
 	for i in 16:
 		var angle := _random.randf() * TAU
+		if goal != Vector3.INF and i % 3 != 2 and player.global_position.distance_to(goal) > 12.0:
+			# Mostly between you and the place you want to reach.
+			angle = atan2(goal.z - player.global_position.z, goal.x - player.global_position.x) + _random.randf_range(-0.8, 0.8)
 		var at := city.open_place((player.global_position + Vector3(cos(angle), 0, sin(angle)) * _random.randf_range(near, far)).clamp(Vector3.ONE * -110.0, Vector3.ONE * 110.0)) + Vector3(0, 0.05, 0)
 		var gone := at.distance_to(player.global_position)
 		if gone < near * 0.8:
 			continue
-		if not camera_rig.camera.is_position_in_frustum(at + Vector3(0, 1, 0)) or not hunters[0].sees_past_walls(camera_rig.eye(), at + Vector3(0, 1.2, 0)):
+		# Beyond the torch nobody sees them come.
+		if gone > 23.0 or not camera_rig.camera.is_position_in_frustum(at + Vector3(0, 1, 0)) or not hunters[0].sees_past_walls(camera_rig.eye(), at + Vector3(0, 1.2, 0)):
 			return at
 	return Vector3.INF
 

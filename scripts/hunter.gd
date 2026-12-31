@@ -333,7 +333,7 @@ func _strike(delta: float) -> void:
 	if _time < _strike_at - 0.12:
 		_facing = _to(target.global_position)
 		if gap() > 1.2:
-			velocity = _facing * 2.4
+			velocity = _facing * (6.0 if target.velocity.length() > 4.0 else 2.4)
 	if not _landed and _time >= _strike_at:
 		_landed = true
 		if hits_player(REACH + 0.4, who["damage"]):
