@@ -19,6 +19,7 @@ WANTED = {
     "paving": ("large_floor_tiles_02", 0.43, 0.6),
     "plaster": ("painted_plaster_wall", 0.70, 0.7),
     "tiles": ("floor_tiles_06", 0.50, 0.8),
+    "planks": ("old_wood_floor", 0.34, 0.8),
     "shutter": ("painted_metal_shutter", 0.50, 0.7),
 }
 

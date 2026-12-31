@@ -198,21 +198,10 @@ def music():
 
 
 def effects():
-    for i in range(3):
-        t = time(0.2)
-        slap = band(noise(0.2), 700 + 200 * i, 4200) * decay(t, 48) + band(noise(0.2), 70, 300) * decay(t, 32) * 1.1
-        splash = band(noise(0.2), 2500, 8000) * decay(t, 26, 0.02) * 0.25
-        save(f"step{i}", slap + splash, 0.7, 2)
-    for name, seconds, low, high in [("swoosh", 0.26, 500, 2600), ("swoosh_heavy", 0.42, 220, 1500)]:
-        t = time(seconds)
-        shape = np.sin(np.pi * (t / seconds) ** 1.6) ** 2.2
-        save(name, band(noise(seconds), low, high) * shape, 0.8)
     t = time(0.35)
     save("hit", soft(band(noise(0.35), 300, 2200) * decay(t, 34) * 1.6 + sweep(t, 200, 62, 38) * decay(t, 15) * 1.4, 2.0))
     t = time(0.6)
     save("hit_heavy", room(soft(band(noise(0.6), 220, 2600) * decay(t, 17) * 1.4 + sweep(t, 210, 42, 20) * decay(t, 8) * 1.9, 2.2), 0.6, 0.15))
-    grunt = throat(0.34, 122, [(560, 1.0), (1050, 0.6), (2500, 0.2)], 0.4, -0.35)
-    save("hurt", grunt * np.sin(np.pi * np.linspace(0, 1, len(grunt)) ** 0.6))
     t = time(0.3)
     save("thud", sweep(t, 150, 62, 40) * decay(t, 17) + band(noise(0.3), 200, 900) * decay(t, 40) * 0.5)
     t = time(0.07)

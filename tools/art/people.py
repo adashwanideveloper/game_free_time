@@ -123,7 +123,7 @@ def trousers(human, color, tiles=7, wrinkle=0.009):
 def top(human, material, color, offset, low, sleeves=0.70, wrinkle=0.010, smooth=14, neck=1.50, tiles=7):
     """A jacket or a sweater, down to `low` and out to `sleeves`."""
     y, x = human.v[:, 1], np.abs(human.v[:, 0])
-    on = (human.bone("spine", "clavicle", "pelvis", "upperarm", "lowerarm", "neck") > 0.5) & (x < sleeves) & (y > low) & (y < neck)
+    on = (human.bone("spine", "clavicle", "pelvis", "upperarm", "lowerarm", "neck", *(("thigh",) if low < 0.88 else ())) > 0.5) & (x < sleeves) & (y > low) & (y < neck)
     return shell(human, on, offset, material, color, smooth=smooth, wrinkle=wrinkle, frequency=8, tiles=tiles)
 
 
@@ -163,17 +163,17 @@ def runner():
                    **BOTH("armslegs/{s}-upperarm-shoulder-muscle-incr", 0.3), "torso/torso-vshape-incr": 0.25}, girth=1.05)
     arm = human.bone("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
     x = np.abs(human.v[:, 0])
-    hoodie, zipper = np.array([0.42, 0.075, 0.05]), (0.75, 0.75, 0.78)
+    hoodie, zipper = np.array([0.105, 0.108, 0.098]), (0.55, 0.55, 0.58)
     skin = bare(human, ((arm > 0.4) & (x > 0.60)) | (human.bone("Head", "neck") > 0.35), (0.86, 0.72, 0.62))
-    jacket = top(human, "cloth", hoodie, 0.024, 0.93, 0.695, 0.012)
-    pieces = [skin, *eyes(human, iris=(0.10, 0.06, 0.03)), trousers(human, (0.095, 0.115, 0.165)), jacket, *shoes(human, (0.62, 0.6, 0.57), (1.0, 1.0, 1.0))]
+    jacket = top(human, "cloth", hoodie, 0.024, 0.93, 0.715, 0.012)
+    pieces = [skin, *eyes(human, iris=(0.10, 0.06, 0.03)), trousers(human, (0.060, 0.068, 0.088)), jacket, *shoes(human, (0.16, 0.13, 0.10), (0.30, 0.29, 0.27))]
     pieces.append(band([jacket], 1, 0.955, 0.06, 0.002, "cloth", hoodie * 0.75, (0, 0), within=0.3, tiles=20).follow(human))
     surface = (jacket.v, jacket.solve_normals())
     pieces.append(strap(surface, [(0, 1.46, 0.10), (0, 1.30, 0.17), (0, 1.12, 0.17), (0, 0.95, 0.15)], 0.012, 0.002, "iron", zipper).follow(human))
     # The hood lies folded behind the neck.
-    pieces.append(collar(human, "cloth", hoodie * 0.95, 1.425, 1.535, 0.135, 0.088, 0.05))
+    pieces.append(collar(human, "cloth", np.array([0.24, 0.24, 0.235]), 1.425, 1.535, 0.135, 0.088, 0.05))
     fold = [(np.sin(a) * 0.125, 1.47 - 0.055 * np.cos(a), -0.075 - 0.075 * np.cos(a)) for a in np.linspace(-1.5, 1.5, 15)]
-    pieces.append(tube("cloth", fold, 0.036 * np.cos(np.linspace(-1.35, 1.35, 15)) ** 0.5 + 0.004, 12, (1, 6), hoodie * 0.9, flat=1.3).follow(human))
+    pieces.append(tube("cloth", fold, 0.036 * np.cos(np.linspace(-1.35, 1.35, 15)) ** 0.5 + 0.004, 12, (1, 6), (0.24, 0.24, 0.235), flat=1.3).follow(human))
     for s in (-1, 1):
         cord = [(s * 0.035, 1.43, 0.115), (s * 0.042, 1.37, 0.152), (s * 0.040, 1.29, 0.176)]
         pieces.append(tube("cloth", cord, 0.0035, 6, (0.2, 2), (0.9, 0.88, 0.84)).follow(human))
@@ -181,7 +181,7 @@ def runner():
     pieces.append(band([skin], 0, 0.735, 0.040, 0.006, "rubber", (0.05, 0.05, 0.055), (1.441, -0.068), within=0.1).bound("lowerarm_l"))
     pieces.append(box("rubber", (0.036, 0.014, 0.034), (0.735, 1.478, -0.068), 0.4, (0.05, 0.05, 0.055)).bound("lowerarm_l"))
     pieces.append(box("alarm", (0.022, 0.004, 0.018), (0.735, 1.4865, -0.068), 0.3).bound("lowerarm_l"))
-    pieces += scalp(human, (0.055, 0.040, 0.032), 0.036, 3000)
+    pieces += scalp(human, (0.055, 0.040, 0.032), 0.026, 2600, fall=1.1)
     finish("people", "runner", pieces)
 
 
@@ -448,6 +448,8 @@ def skin():
 ALL = [runner, agent, brute, car, van, dumpster, skin]
 
 if __name__ == "__main__":
+    import cast  # noqa: the cast builds on this file
+    ALL += cast.ALL
     wanted = sys.argv[1:] or [f.__name__ for f in ALL]
     with ProcessPoolExecutor(4) as pool:
         for job in [pool.submit(f) for f in ALL if f.__name__ in wanted]:
