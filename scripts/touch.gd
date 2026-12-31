@@ -15,6 +15,10 @@ const BUTTONS := {
 	"dodge": {"at": Vector2(292, 104), "radius": 50.0, "icon": "dodge"},
 	"jump": {"at": Vector2(104, 292), "radius": 46.0, "icon": "jump"},
 	"crouch": {"at": Vector2(256, 238), "radius": 46.0, "icon": "crouch"},
+	"swap": {"at": Vector2(410, 60), "radius": 38.0, "icon": "swap"},
+	"light": {"at": Vector2(60, 400), "radius": 34.0, "icon": "lantern"},
+	"aim": {"at": Vector2(222, 368), "radius": 42.0, "icon": "aim"},
+	"reload": {"at": Vector2(372, 172), "radius": 38.0, "icon": "reload"},
 }
 const PAPER := Color("eef1f5")
 const HOT := Color("ff4632")
@@ -24,6 +28,9 @@ var camera: Node
 var use_label := ""
 var use_icon := "use"
 var crouching := false
+var light_on := false
+var aiming := false
+var arms: RefCounted
 var in_hiding := false  ## in a hiding place only the camera and the way out work
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
@@ -38,7 +45,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for icon in ["fist", "dodge", "jump", "crouch", "use", "hide", "medkit", "sprint", "pause"]:
+	for icon in ["fist", "blade", "gun", "blast", "aim", "reload", "swap", "lantern", "dodge", "jump", "crouch", "use", "hide", "medkit", "talk", "read", "sprint", "pause"]:
 		_icons[icon] = load("res://assets/ui/icons/%s.svg" % icon)
 
 
@@ -58,10 +65,24 @@ func _radius(id: String) -> float:
 
 
 func _buttons() -> Array:
-	var ids: Array = ["pause"] if in_hiding else BUTTONS.keys() + ["sprint", "pause"]
+	var ids: Array = ["pause"]
+	if not in_hiding:
+		ids += ["sprint"] + BUTTONS.keys().filter(_offered)
 	if use_label != "":
 		ids.push_front("use")
 	return ids
+
+
+## Buttons for guns appear with the gun.
+func _offered(id: String) -> bool:
+	match id:
+		"aim":
+			return arms.kind() in ["gun", "rocket"]
+		"reload":
+			return arms.can_reload()
+		"swap":
+			return arms.owned.size() > 1
+	return true
 
 
 func release_all() -> void:
@@ -156,7 +177,8 @@ func _draw() -> void:
 	if in_hiding:
 		return
 	for id: String in BUTTONS:
-		_draw_button(id, BUTTONS[id]["icon"], id == "crouch" and crouching)
+		if _offered(id):
+			_draw_button(id, arms.info()["icon"] if id == "attack" else BUTTONS[id]["icon"], (id == "crouch" and crouching) or (id == "light" and light_on) or (id == "aim" and aiming))
 	_draw_button("sprint", "sprint", controls != null and controls.wants_sprint(), HOT if controls != null and controls.wants_sprint() else PAPER)
 	var held := _stick_finger >= 0
 	var base := _stick_origin if held else Vector2(176, size.y - 166)

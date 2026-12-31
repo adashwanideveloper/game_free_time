@@ -19,6 +19,7 @@ const HOURS := [
 
 var lamp_power := 1.0
 var watcher: Node3D
+var dead := 0.0  ## 1 in the hour that nobody remembers
 var indoors := false  ## no rain falls through a ceiling
 var _sun: DirectionalLight3D
 var _environment: Environment
@@ -121,7 +122,7 @@ func show_hour(hour: float, weather: Dictionary, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("rain", weather["rain"])
 	RenderingServer.global_shader_parameter_set("wetness", clampf(maxf(_wet, 0.42 * lamp_power), 0.1, 0.95))
 	_lightning(weather["storm"], delta)
-	var state := weather["cloud"] * 3.0 + weather["fog"] * 7.0 + _flash * 50.0 as float
+	var state := weather["cloud"] * 3.0 + weather["fog"] * 7.0 + _flash * 50.0 + dead * 11.0 as float
 	if absf(state - _state) > 0.01:
 		_state = state
 		_shown = -99.0
@@ -149,16 +150,22 @@ func show_hour(hour: float, weather: Dictionary, delta: float) -> void:
 	var bolt := Color("aebfff")
 	low = low.lerp(bolt, _flash * 0.5)
 	high = high.lerp(bolt, _flash * 0.6)
-	_fill.light_energy = 0.85 * lamp_power
+	# The dead hour has a light of its own: cold, from nowhere, and too little of it.
+	low = low.lerp(Color("232c34"), dead)
+	high = high.lerp(Color("05070c"), dead)
+	tint = tint.lerp(Color("8fb0b8"), dead)
+	_fill.light_energy = 0.85 * lamp_power * (1.0 - 0.5 * dead)
 	# The sun by day, the moon by night, never straight down a street.
 	var day := hour > 6.0 and hour < 19.3
 	var along := (hour - 6.0) / 13.3 if day else fposmod(hour - 19.3, 24.0) / 10.7
 	var height := lerpf(12.0, 58.0, sin(PI * clampf(along, 0.03, 0.97))) if day else 48.0
 	_sun.rotation_degrees = Vector3(-height, lerpf(-118.0, 62.0, along) if day else -152.0, 0)
 	_sun.light_color = tint
-	_sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - 0.72 * cloud) + _flash * 1.6
+	_sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - 0.72 * cloud * (1.0 - dead)) + _flash * 1.6
 	_environment.ambient_light_color = low.lerp(high, 0.45).lerp(Color("8396bd"), 0.62 * lamp_power)
-	_environment.ambient_light_energy = lerpf(a[5], b[5], t) * (1.0 + 0.15 * cloud) + _flash * 1.2
+	_environment.ambient_light_energy = lerpf(a[5], b[5], t) * (1.0 + 0.15 * cloud) * (1.0 - 0.15 * dead) + _flash * 1.2
+	_environment.adjustment_saturation = lerpf(0.84, 0.42, dead)
+	_environment.adjustment_contrast = lerpf(1.10, 1.18, dead)
 	_environment.fog_light_color = low.lerp(high, 0.25)
 	_environment.fog_light_energy = 0.85
 	_environment.fog_density = lerpf(0.003, 0.0065, lamp_power) + fog * 0.030
@@ -167,9 +174,9 @@ func show_hour(hour: float, weather: Dictionary, delta: float) -> void:
 	_sky.set_shader_parameter("high", high)
 	_sky.set_shader_parameter("sun_color", tint * (1.0 if day else 0.35))
 	_sky.set_shader_parameter("sun_dir", _sun.global_basis.z)
-	_sky.set_shader_parameter("stars", lamp_power * (1.0 - cloud))
+	_sky.set_shader_parameter("stars", lamp_power * maxf(1.0 - cloud, dead))
 	_sky.set_shader_parameter("cover", cloud)
-	RenderingServer.global_shader_parameter_set("lamp_power", lamp_power * 2.6)
+	RenderingServer.global_shader_parameter_set("lamp_power", lamp_power * 4.2)
 	RenderingServer.global_shader_parameter_set("night", lamp_power)
 	RenderingServer.global_shader_parameter_set("sky_low", low)
 	RenderingServer.global_shader_parameter_set("sky_high", high)

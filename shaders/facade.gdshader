@@ -93,15 +93,16 @@ void fragment() {
 	// The wall itself.
 	vec2 uv = vec2(p.x, -p.y) * (style < 0.5 ? 0.80 : 0.40);
 	vec3 wall, bump;
-	vec3 tone = 0.72 + 0.5 * vec3(fract(seed * 0.37), fract(seed * 0.61), fract(seed * 0.83));
+	// Buildings differ in how dark and how warm they are, never in some odd hue.
+	vec3 tone = mix(vec3(1.10, 0.98, 0.84), vec3(0.84, 0.88, 0.92), fract(seed * 0.37)) * (0.62 + 0.55 * fract(seed * 0.61));
 	if (style < 0.5) {
-		wall = texture(brick_a, uv).rgb * mix(vec3(1.05), tone, 0.55);
+		wall = texture(brick_a, uv).rgb * mix(vec3(1.02, 1.0, 0.92), tone * vec3(1.0, 1.02, 0.94), 0.7);
 		bump = unpack(texture(brick_n, uv).rgb, 1.9);
 	} else {
 		wall = texture(concrete_a, uv).rgb * mix(vec3(0.95), tone, style > 1.5 ? 0.45 : 0.15) * 0.82;
 		bump = unpack(texture(concrete_n, uv).rgb, 2.6);
 	}
-	if (style > 2.5) wall = vec3(0.15, 0.16, 0.18);
+	if (style > 2.5) wall = vec3(0.19, 0.18, 0.165);
 	// Rain streaks below sills, soot near the ground, a stone course between shop and flats.
 	float grime = texture(noise, vec2(p.x * 0.21, p.y * 0.018) + seed * 0.13).g;
 	wall *= 0.62 + 0.62 * grime;
@@ -165,7 +166,7 @@ void fragment() {
 				float cloth = !shop && style < 2.5 && drawn < 0.45 ? step(g.y, hole.y + size.y) * (drawn < 0.2 ? 1.0 : step(size.x * 0.27, abs(w.x - size.x * 0.5))) : 0.0;
 				vec3 curtain = mix(vec3(0.62, 0.50, 0.36), vec3(0.42, 0.44, 0.48), step(0.5, fract(luck * 29.0))) * (0.75 + 0.25 * sin(w.x * 42.0));
 				inner = mix(inner, curtain * (lit ? 0.85 : 0.25), cloth);
-				glow = lit ? inner * mix(0.10, 0.62, night) * (shop ? 1.3 : 1.0) : inner * 0.022;
+				glow = lit ? inner * mix(0.10, 0.62, night) * (shop ? 1.3 : 1.0) * mix(0.02, 1.0, grid_on) : inner * 0.022;
 				c = vec3(0.015, 0.018, 0.022);
 				world_n = normalize(n + (texture(noise, p * 0.4).rgb - 0.5).x * side * 0.03);
 				rough = 0.06;

@@ -1,16 +1,16 @@
-## Title, contracts, settings, help, pause, results and updates.
+## Title, notes, settings, help, pause, endings and updates.
 extends Control
 
 signal chosen(action: String)
 signal settings_changed
 
 const Settings := preload("res://scripts/settings.gd")
-const Match := preload("res://scripts/match.gd")
 const FONT := preload("res://assets/ui/barlow.woff2")
 const PAPER := Color("eef1f5")
 const HOT := Color("ff4632")
 const DIM := Color("aab3c0")
-const MONEY := Color("7dffa8")
+const GOLD := Color("f0c878")
+const INK := Color("2a221a")
 
 var current := ""
 var career := {}
@@ -115,37 +115,105 @@ func _button(words: String, action: Variant, strong := false, note := "", left :
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.add_theme_font_override("font", FONT)
 		label.add_theme_font_size_override("font_size", 21)
-		label.add_theme_color_override("font_color", MONEY if note.begins_with("$") else PAPER)
+		label.add_theme_color_override("font_color", PAPER)
 		button.add_child(label)
 	return button
 
 
 func title() -> void:
 	_back = "title"
-	_open("title", 0.18, true)
-	_text("HUNTED", 104, PAPER, true).add_theme_constant_override("line_spacing", -20)
-	_text("24 HOURS", 44, HOT, true)
-	_text("Stay alive and the money is yours.\nEvery hour, they are told exactly where you are.", 21, DIM, true)
-	_gap(12)
-	_button("RUN", contracts, true, "", true).grab_focus()
+	_open("title", 0.22, true)
+	_text("DEAD HOUR", 104, PAPER, true).add_theme_constant_override("line_spacing", -20)
+	_text("Every night at three the city stops.\nPeople go missing in it. You are awake.", 22, DIM, true)
+	_gap(14)
+	var night := int(career.get("night", 0))
+	if night > 0 or int(career.get("stage", 0)) > 0:
+		_button("CONTINUE", "continue", true, "Night %d" % (night + 1), true).grab_focus()
+		_button("NEW STORY", _sure, false, "", true)
+	else:
+		_button("PLAY", "new", true, "", true).grab_focus()
 	_button("SETTINGS", settings, false, "", true)
 	_button("HOW TO SURVIVE", help, false, "", true)
 	_button("CHECK FOR UPDATES", "update", false, "", true)
-	if int(career.get("best", 0)) > 0:
-		_text("Best run %s     Contracts survived %d" % [Match.cash(int(career["best"])), int(career.get("wins", 0))], 18, MONEY, true)
+	if int(career.get("nights", 0)) > 0:
+		_text("Nights survived: %d" % int(career["nights"]), 18, GOLD, true)
 	_text("Version " + version, 15, Color(DIM, 0.7), true)
 
 
-func contracts() -> void:
-	_open("contracts", 0.62)
-	_text("CHOOSE YOUR CONTRACT", 40)
-	_text("One hour of the hunt is one minute of play. Each hour pays more than the last.", 20, DIM)
+func _sure() -> void:
+	_open("sure", 0.7)
+	_text("START THE STORY AGAIN?", 38)
+	_text("Your weapons and the night you have reached will be lost.", 20, DIM)
+	_gap(10)
+	_button("START AGAIN", "new", true)
+	_button("BACK", title).grab_focus()
+
+
+## Something found: paper under a lamp.
+func note(heading: String, words: String, choice := false) -> void:
+	_open("note", 0.72)
+	var sheet := PanelContainer.new()
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("cbbd9d")
+	paper.border_color = Color("a8946c")
+	paper.set_border_width_all(1)
+	paper.border_width_bottom = 5
+	paper.shadow_color = Color(0, 0, 0, 0.7)
+	paper.shadow_size = 24
+	paper.set_content_margin_all(34)
+	sheet.add_theme_stylebox_override("panel", paper)
+	sheet.custom_minimum_size.x = 820
+	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_list.add_child(sheet)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 12)
+	sheet.add_child(lines)
+	for part: Array in [[heading, 32], [words, 22]]:
+		var label := _text(part[0], part[1], INK)
+		label.reparent(lines)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.remove_theme_color_override("font_shadow_color")
+		label.remove_theme_constant_override("shadow_outline_size")
+	_gap(12)
+	if choice:
+		_button("STOP THE CLOCK", "stop", true).grab_focus()
+		_button("TAKE HER PLACE", "stay")
+	else:
+		_button("GO ON", "read", true).grab_focus()
+
+
+func morning(number: int, words: String) -> void:
+	_back = "title"
+	_open("morning", 0.80)
+	_text("4:00", 84, GOLD)
+	_text("NIGHT %d IS OVER" % number, 26, PAPER)
+	_gap(6)
+	_text(words, 23, DIM)
 	_gap(14)
-	for i in Match.CONTRACTS.size():
-		var contract: Dictionary = Match.CONTRACTS[i]
-		_button("%s   %d HOURS" % [contract["name"], contract["hours"]], "run%d" % i, i == 0, Match.cash(Match.total(contract["hours"]))).custom_minimum_size.x = 620
-	_gap(8)
-	_button("BACK", title)
+	_button("NEXT NIGHT", "next", true).grab_focus()
+	_button("TITLE", "title")
+
+
+func fallen(heading: String, words: String) -> void:
+	_back = "title"
+	_open("fallen", 0.78)
+	_text(heading, 84, HOT)
+	_text(words, 23, DIM)
+	_gap(14)
+	_button("TRY AGAIN", "again", true, "From the last clue").grab_focus()
+	_button("TITLE", "title")
+
+
+func ending(heading: String, words: String) -> void:
+	_back = "title"
+	_open("ending", 0.90)
+	_text(heading, 54, GOLD)
+	_gap(4)
+	_text(words, 23, PAPER)
+	_gap(14)
+	_text("The story is over. The nights are not.", 19, DIM)
+	_button("GO ON INTO THE NIGHT", "next", true).grab_focus()
+	_button("TITLE", "title")
 
 
 func _choice(words: String, value: Callable, change: Callable) -> void:
@@ -182,15 +250,15 @@ func help() -> void:
 	_text("HOW TO SURVIVE", 40)
 	_gap(4)
 	for line in [
-		"THE REVEAL     Every hour, all hunters get your exact position. Be ready to leave.",
-		"THE MAP     Gold buildings are open: run through them. Blue squares hide you, green crosses heal. For six seconds after a reveal you see the hunters too.",
-		"HIDING     Climb into bins, vans and lockers. If they saw you go in, they will pull you out.",
-		"STEALTH     Stay out of the lamplight, crouch, and do not sprint near anyone. Rain covers your steps, fog covers you.",
-		"FIGHTING     Three quick punches; the last one staggers. A beaten hunter is out cold for a while, not for good.",
-		"ESCAPING     Roll through a punch, break the line of sight, then change direction.",
-		"MOVING     Left thumb to move, push past the ring to sprint. Drag anywhere else to look.",
+		"THE STORY     Follow the gold mark. There is no hurry: the clock waits for you, until three.",
+		"PEOPLE     The hunters never touch you while someone is watching. Alone in an alley or an empty house, they will. Tap TALK: people know more than they think.",
+		"POLICE     Fighting and shooting in public brings them. They chase hunters away, and arrest you if you were the one shooting.",
+		"THE DEAD HOUR     Everyone stops, the lights go out, and they come. Your watch chimes and gives you away. Your torch wakes the Hollow. Never look away from the Mourner. You cannot kill the Keeper, only slow him.",
+		"FIGHTING     Bare hands will not save you. Hunters guard: strike while they swing or stagger, roll behind them, or sneak up crouched and end it with one blow.",
+		"WEAPONS     Shops, garages, homes and offices hold different ones. Every building is open. Look for gold dots on the map.",
+		"MOVING     Left thumb to move, push past the ring to sprint. Drag anywhere else to look. Blue squares on the map hide you, green crosses heal.",
 	]:
-		var label := _text(line, 20)
+		var label := _text(line, 21)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_gap(8)
 	_button("BACK", _return)
@@ -204,20 +272,7 @@ func pause() -> void:
 	_button("CONTINUE", "resume", true).grab_focus()
 	_button("SETTINGS", settings)
 	_button("HOW TO SURVIVE", help)
-	_button("GIVE UP", "quit")
-
-
-func result(survived: bool, rules: Match, best: bool) -> void:
-	_back = "title"
-	_open("result", 0.70)
-	_text("YOU SURVIVED" if survived else "CAUGHT", 78, MONEY if survived else HOT)
-	_text("The hunters go home. The money is yours." if survived else "They got you in hour %d of %d." % [rules.hour() + 1, rules.hours], 23, DIM)
-	_gap(8)
-	_text(Match.cash(rules.money), 58, MONEY)
-	_text("NEW BEST RUN" if best else "Your family keeps what you earned.", 20, PAPER)
-	_gap(14)
-	_button("RUN AGAIN", contracts, true).grab_focus()
-	_button("TITLE", "title")
+	_button("TITLE", "quit", false, "Progress is saved")
 
 
 func update_offer(info: Dictionary) -> void:
