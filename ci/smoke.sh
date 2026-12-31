@@ -97,6 +97,7 @@ for text, kind in (('update', 'confirm'), ('install', 'confirm'), ('allow from t
 PY
 }
 tap=""
+allowed=""
 for _ in $(seq 1 30); do
   sleep 5
   adb shell rm -f /sdcard/ui.xml
@@ -106,7 +107,10 @@ for _ in $(seq 1 30); do
   case "$button" in
     confirm*) tap=${button#* }; break ;;
     settings*) echo "Android asks whether this game may install updates"; adb shell input tap ${button#* } ;;
-    allow*) adb shell input tap ${button#* }; sleep 3; adb shell input keyevent KEYCODE_BACK ;;
+    # Android returns to the installer by itself; go back by hand only if it stays on the switch.
+    allow*)
+      if [ -z "$allowed" ]; then allowed=yes; adb shell input tap ${button#* }
+      else adb shell input keyevent KEYCODE_BACK; fi ;;
   esac
 done
 adb exec-out screencap -p > emulator/3-confirm.png
