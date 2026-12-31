@@ -79,14 +79,20 @@ grep -q 'updater: downloaded' emulator/logcat.txt || {
 }
 
 # Press the installer's own confirm button, as a player would. Android first copies
-# the file ("Staging app"), and the screen cannot be read until that settles.
+# the file ("Staging app"), and the screen cannot be read until that settles. The first time,
+# it wants the player to allow installs from this game: Settings, the switch, and back.
 find_button() {
   python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
+found = {}
 for node in ET.parse('emulator/installer.xml').iter('node'):
-    if node.get('text', '').lower() in ('update', 'install'):
+    text = node.get('text', '').lower()
+    if text in ('update', 'install', 'settings', 'allow from this source'):
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
-        print((x1 + x2) // 2, (y1 + y2) // 2)
+        found.setdefault(text, ((x1 + x2) // 2, (y1 + y2) // 2))
+for text, kind in (('update', 'confirm'), ('install', 'confirm'), ('allow from this source', 'allow'), ('settings', 'settings')):
+    if text in found:
+        print(kind, *found[text])
         break
 PY
 }
@@ -96,8 +102,12 @@ for _ in $(seq 1 30); do
   adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml emulator/installer.xml >/dev/null 2>&1 || continue
-  tap=$(find_button || true)
-  [ -n "$tap" ] && break
+  button=$(find_button || true)
+  case "$button" in
+    confirm*) tap=${button#* }; break ;;
+    settings*) echo "Android asks whether this game may install updates"; adb shell input tap ${button#* } ;;
+    allow*) adb shell input tap ${button#* }; sleep 3; adb shell input keyevent KEYCODE_BACK ;;
+  esac
 done
 adb exec-out screencap -p > emulator/3-confirm.png
 [ -n "$tap" ] || {
@@ -106,7 +116,7 @@ adb exec-out screencap -p > emulator/3-confirm.png
   adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
   adb shell dumpsys activity activities | grep -E 'ResumedActivity|Hist ' | head -8 || true
   grep -oE 'text="[^"]+"' emulator/installer.xml | sort -u | head -20 || true
-  adb logcat -d | grep -iE 'updater: |PackageInstaller|InstallStaging|PackageManager.*(Hunted|update.apk|lastbushome)|FileUriExposed|ActivityNotFound|START u0|shell_open|godot.*(error|exception)' | tail -40 || true
+  adb logcat -d | grep -iE 'updater: |PackageInstaller|InstallStaging|PackageManager.*(Hunted|Dead Hour|update.apk|lastbushome)|FileUriExposed|ActivityNotFound|START u0|shell_open|godot.*(error|exception)' | tail -40 || true
   exit 1
 }
 adb shell input tap $tap
