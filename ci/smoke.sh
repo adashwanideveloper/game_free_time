@@ -100,7 +100,15 @@ for _ in $(seq 1 30); do
   [ -n "$tap" ] && break
 done
 adb exec-out screencap -p > emulator/3-confirm.png
-[ -n "$tap" ] || { echo "UPDATE TEST: Android's installer did not appear"; exit 1; }
+[ -n "$tap" ] || {
+  echo "UPDATE TEST: Android's installer did not appear"
+  # Say what is there instead.
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|Hist ' | head -8 || true
+  grep -oE 'text="[^"]+"' emulator/installer.xml | sort -u | head -20 || true
+  adb logcat -d | grep -iE 'updater: |PackageInstaller|InstallStaging|PackageManager.*(Hunted|update.apk|lastbushome)|FileUriExposed|ActivityNotFound|START u0|shell_open|godot.*(error|exception)' | tail -40 || true
+  exit 1
+}
 adb shell input tap $tap
 for _ in $(seq 1 20); do
   sleep 3
