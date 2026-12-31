@@ -1,2 +1,2 @@
-A completely new game. You are hunted through a city; stay alive and the prize money is yours.
-Every hour the hunters are told exactly where you are. Hide, run or fight. Three contracts: 6, 12 or 24 hours.
+Step 2, a more realistic city: photographed brick, concrete, asphalt and floors. Go inside shops, diners and parking
+garages, with doors to the street and the alley. The weather changes every hour: rain, storms and fog affect the hunt.

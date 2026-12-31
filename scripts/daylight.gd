@@ -1,6 +1,8 @@
 ## Sun, moon, sky and street lamps for any hour of the day, and the rain.
 extends Node3D
 
+signal thunder
+
 const Surfaces := preload("res://scripts/surfaces.gd")
 ## hour: sky low, sky high, sun colour, sun strength, ambient strength, street lamps
 const HOURS := [
@@ -17,11 +19,16 @@ const HOURS := [
 
 var lamp_power := 1.0
 var watcher: Node3D
+var indoors := false  ## no rain falls through a ceiling
 var _sun: DirectionalLight3D
 var _environment: Environment
 var _sky: ShaderMaterial
 var _rain: CPUParticles3D
 var _shown := -99.0
+var _state := 0.0
+var _wet := 0.0
+var _flash := 0.0
+var _next_strike := 3.0
 var _fill: OmniLight3D
 
 
@@ -102,16 +109,22 @@ func set_quality(level: int) -> void:
 	_rain.amount = [140, 280, 460][level]
 
 
-## The evening and the night are wet; the day dries out.
-func is_raining(hour: float) -> bool:
-	return hour > 21.0 or hour < 4.0
-
-
-func show_hour(hour: float) -> void:
+## `weather` holds cloud, rain, fog and storm, each from 0 to 1.
+func show_hour(hour: float, weather: Dictionary, delta: float) -> void:
 	if watcher:
 		_fill.global_position = watcher.global_position + watcher.global_basis * Vector3(1.6, 2.6, 0.0)
 		_rain.global_position = watcher.global_position + Vector3(0, 7.5, 0)
-	_rain.emitting = is_raining(hour)
+	_rain.emitting = weather["rain"] > 0.05 and not indoors
+	_rain.visible = not indoors
+	# Streets get wet quickly and dry slowly.
+	_wet = move_toward(_wet, weather["rain"], delta * (0.12 if weather["rain"] > _wet else 0.012))
+	RenderingServer.global_shader_parameter_set("rain", weather["rain"])
+	RenderingServer.global_shader_parameter_set("wetness", clampf(maxf(_wet, 0.42 * lamp_power), 0.1, 0.95))
+	_lightning(weather["storm"], delta)
+	var state := weather["cloud"] * 3.0 + weather["fog"] * 7.0 + _flash * 50.0 as float
+	if absf(state - _state) > 0.01:
+		_state = state
+		_shown = -99.0
 	if absf(hour - _shown) < 0.02:
 		return
 	_shown = hour
@@ -125,6 +138,17 @@ func show_hour(hour: float) -> void:
 	var high := Color(a[2]).lerp(Color(b[2]), t)
 	var tint := Color(a[3]).lerp(Color(b[3]), t)
 	lamp_power = lerpf(a[6], b[6], t)
+	var cloud: float = weather["cloud"]
+	var fog: float = weather["fog"]
+	# Cloud takes the colour out of the sky; a dark day switches the lamps on.
+	var grey := low.lerp(high, 0.4)
+	grey = Color(grey.v, grey.v, grey.v).lerp(grey, 0.4) * lerpf(0.72, 1.0, lamp_power)
+	low = low.lerp(grey, cloud * 0.8)
+	high = high.lerp(grey * 0.85, cloud * 0.85)
+	lamp_power = maxf(lamp_power, 0.35 * weather["storm"])
+	var bolt := Color("aebfff")
+	low = low.lerp(bolt, _flash * 0.5)
+	high = high.lerp(bolt, _flash * 0.6)
 	_fill.light_energy = 0.85 * lamp_power
 	# The sun by day, the moon by night, never straight down a street.
 	var day := hour > 6.0 and hour < 19.3
@@ -132,20 +156,35 @@ func show_hour(hour: float) -> void:
 	var height := lerpf(12.0, 58.0, sin(PI * clampf(along, 0.03, 0.97))) if day else 48.0
 	_sun.rotation_degrees = Vector3(-height, lerpf(-118.0, 62.0, along) if day else -152.0, 0)
 	_sun.light_color = tint
-	_sun.light_energy = lerpf(a[4], b[4], t)
+	_sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - 0.72 * cloud) + _flash * 1.6
 	_environment.ambient_light_color = low.lerp(high, 0.45).lerp(Color("8396bd"), 0.62 * lamp_power)
-	_environment.ambient_light_energy = lerpf(a[5], b[5], t)
+	_environment.ambient_light_energy = lerpf(a[5], b[5], t) * (1.0 + 0.15 * cloud) + _flash * 1.2
 	_environment.fog_light_color = low.lerp(high, 0.25)
 	_environment.fog_light_energy = 0.85
-	_environment.fog_density = lerpf(0.0035, 0.0085, lamp_power)
-	_environment.fog_sky_affect = 0.0
+	_environment.fog_density = lerpf(0.003, 0.0065, lamp_power) + fog * 0.030
+	_environment.fog_sky_affect = clampf(fog * 1.1 - 0.1, 0.0, 0.95)
 	_sky.set_shader_parameter("low", low)
 	_sky.set_shader_parameter("high", high)
 	_sky.set_shader_parameter("sun_color", tint * (1.0 if day else 0.35))
 	_sky.set_shader_parameter("sun_dir", _sun.global_basis.z)
-	_sky.set_shader_parameter("stars", lamp_power)
+	_sky.set_shader_parameter("stars", lamp_power * (1.0 - cloud))
+	_sky.set_shader_parameter("cover", cloud)
 	RenderingServer.global_shader_parameter_set("lamp_power", lamp_power * 2.6)
 	RenderingServer.global_shader_parameter_set("night", lamp_power)
-	RenderingServer.global_shader_parameter_set("wetness", clampf(lamp_power, 0.12, 0.9))
 	RenderingServer.global_shader_parameter_set("sky_low", low)
 	RenderingServer.global_shader_parameter_set("sky_high", high)
+
+
+func _lightning(storm: float, delta: float) -> void:
+	_flash = maxf(0.0, _flash - delta * 3.2)
+	if storm < 0.5:
+		return
+	_next_strike -= delta
+	if _next_strike <= 0.0:
+		_next_strike = randf_range(5.0, 13.0)
+		_flash = 1.0
+		thunder.emit()
+
+
+func strike() -> void:
+	_flash = 1.0

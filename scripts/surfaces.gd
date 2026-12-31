@@ -35,6 +35,13 @@ static func _shader(file: String, textures: Dictionary) -> ShaderMaterial:
 	return made
 
 
+static func _indoor(source: String, values: Dictionary) -> ShaderMaterial:
+	var made := _shader("interior", {"albedo_map": source + "_a", "normal_map": source + "_n"})
+	for key in values:
+		made.set_shader_parameter(key, values[key])
+	return made
+
+
 static func _solid(source: String, values: Dictionary) -> ShaderMaterial:
 	var made := _shader("solid", {"albedo_map": source + "_a", "normal_map": source + "_n"})
 	for key in values:
@@ -50,9 +57,9 @@ static func _make(name: String) -> Material:
 		"ground":
 			return _shader("ground", {"asphalt_a": "asphalt_a", "asphalt_n": "asphalt_n", "paving_a": "paving_a", "paving_n": "paving_n", "noise": "noise"})
 		"facade":
-			return _shader("facade", {"brick_a": "brick_a", "brick_n": "brick_n", "concrete_a": "concrete_a", "concrete_n": "concrete_n", "noise": "noise"})
+			return _shader("facade", {"brick_a": "brick_a", "brick_n": "brick_n", "concrete_a": "concrete_a", "concrete_n": "concrete_n", "shutter_a": "shutter_a", "noise": "noise"})
 		"stone":
-			return _solid("concrete", {"scale": 0.25})
+			return _solid("concrete", {"scale": 0.45, "relief": 2.6})
 		"steel":
 			return _solid("iron", {"scale": 0.8, "roughness": 0.5, "metal": 0.5, "mirror": 0.25, "tint": Vector3.ONE * 1.4})
 		"paint":
@@ -67,6 +74,28 @@ static func _make(name: String) -> Material:
 			return _solid("paint", {"tint": Vector3.ONE * 1.1, "texture_share": 0.0, "relief": 0.0, "roughness": 0.08, "mirror": 0.8})
 		"taillamp":
 			return _solid("paint", {"tint": Vector3(0.45, 0.01, 0.01), "texture_share": 0.0, "relief": 0.0, "roughness": 0.1, "mirror": 0.6})
+		"indoor_floor":
+			return _indoor("tiles", {"scale": 0.42, "relief": 3.0, "gloss": 90.0, "polish": 0.5})
+		"indoor_bare":
+			return _indoor("concrete", {"scale": 0.4, "relief": 2.0})
+		"indoor_wall":
+			return _indoor("plaster", {"scale": 0.4, "relief": 2.5})
+		"indoor_ceiling":
+			return _indoor("paving", {"scale": 0.55, "relief": 1.5, "texture_share": 0.5})
+		"indoor_item":
+			return _indoor("paint", {"scale": 0.8, "texture_share": 0.35, "relief": 0.2, "gloss": 40.0, "polish": 0.18})
+		"pane":
+			var pane := StandardMaterial3D.new()
+			pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+			pane.albedo_color = Color(0.45, 0.55, 0.62, 0.13)
+			pane.roughness = 0.06
+			pane.metallic_specular = 0.9
+			return pane
+		"tube":
+			return glow(Color("f2f6ff"), 2.4)
+		"cooler":
+			return glow(Color("bfe2ff"), 0.9)
 		"lamp_warm":
 			return glow(Color("ffb060"), 3.2)
 		"lamp_cold":

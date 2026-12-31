@@ -183,9 +183,9 @@ func help() -> void:
 	_gap(4)
 	for line in [
 		"THE REVEAL     Every hour, all hunters get your exact position. Be ready to leave.",
-		"THE MAP     Blue squares are hiding places, green crosses are first aid. For six seconds after a reveal you see the hunters too.",
-		"HIDING     Climb into bins and vans. If they saw you go in, they will pull you out.",
-		"STEALTH     Stay out of the lamplight, crouch, and do not sprint near anyone. They hear it.",
+		"THE MAP     Gold buildings are open: run through them. Blue squares hide you, green crosses heal. For six seconds after a reveal you see the hunters too.",
+		"HIDING     Climb into bins, vans and lockers. If they saw you go in, they will pull you out.",
+		"STEALTH     Stay out of the lamplight, crouch, and do not sprint near anyone. Rain covers your steps, fog covers you.",
 		"FIGHTING     Three quick punches; the last one staggers. A beaten hunter is out cold for a while, not for good.",
 		"ESCAPING     Roll through a punch, break the line of sight, then change direction.",
 		"MOVING     Left thumb to move, push past the ring to sprint. Drag anywhere else to look.",

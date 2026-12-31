@@ -3,6 +3,7 @@
 extends SceneTree
 
 const Match := preload("res://scripts/match.gd")
+const Weather := preload("res://scripts/weather.gd")
 const Updater := preload("res://scripts/updater.gd")
 const Save := preload("res://scripts/save.gd")
 
@@ -36,7 +37,7 @@ func _until(test: Callable, seconds: float) -> bool:
 
 
 func _run() -> void:
-	var parts := {"rules": _rules, "city": _city, "moves": _moves, "senses": _senses, "hiding": _hiding, "fight": _fight, "hunt": _hunt, "ending": _ending}
+	var parts := {"rules": _rules, "city": _city, "rooms": _rooms, "weather": _weather, "moves": _moves, "senses": _senses, "hiding": _hiding, "fight": _fight, "hunt": _hunt, "ending": _ending}
 	var only := ""
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--part="):
@@ -102,6 +103,7 @@ func _city() -> void:
 	var city: Node3D = _main.city
 	_check(city.hides.size() >= 20, "%d hiding places" % city.hides.size())
 	_check(city.medkits.size() >= 8, "%d first aid boxes" % city.medkits.size())
+	_check(city.open_place(_main.START).distance_to(_main.START * Vector3(1, 0, 1)) < 0.8, "the run starts in the open")
 	var lost := 0
 	for spot: Dictionary in city.hides:
 		var way: PackedVector3Array = city.path(_main.START, spot["front"])
@@ -115,6 +117,80 @@ func _city() -> void:
 			lost += 1
 	_check(lost == 0, "every first aid box can be reached (%d cannot)" % lost)
 	_check(city.path(Vector3(-105, 0, -84), Vector3(105, 0, 84)).size() > 5, "there is a way across the whole city")
+
+
+func _rooms() -> void:
+	await _open()
+	var city: Node3D = _main.city
+	var kinds: Array = city.rooms.map(func(r: Dictionary) -> String: return r["kind"])
+	_check(city.rooms.size() >= 12 and "shop" in kinds and "diner" in kinds and "garage" in kinds, "%d buildings to enter, of every kind" % city.rooms.size())
+	var no_front := 0
+	var no_back := 0
+	for room: Dictionary in city.rooms:
+		var centre: Vector3 = room["centre"]
+		var block := Vector3(floorf(centre.x / 56.0) + 0.5, 0, floorf(centre.z / 56.0) + 0.5) * 56.0
+		var out := (centre - block).sign()
+		# Outside each door: the pavement on the street side, the alley at the back.
+		for front: Vector3 in [centre + Vector3(out.x * 10.5, 0, 0), centre + Vector3(0, 0, out.z * 10.5)]:
+			if not _short(city.path(centre, front), 19.0):
+				no_front += 1
+		for back: Vector3 in [centre - Vector3(out.x * 10.0, 0, 0), centre - Vector3(0, 0, out.z * 10.0)]:
+			if not _short(city.path(centre, back), 14.0):
+				no_back += 1
+	_check(no_front == 0, "every building opens onto both streets (%d shut)" % no_front)
+	_check(no_back == 0, "and onto the alleys (%d shut)" % no_back)
+	# Walk in for real, through the back door of the first one.
+	var centre: Vector3 = city.rooms[0]["centre"]
+	var block := Vector3(floorf(centre.x / 56.0) + 0.5, 0, floorf(centre.z / 56.0) + 0.5) * 56.0
+	var way: float = signf(centre.x - block.x)
+	player.reset(centre - Vector3(way * 10.6, -0.05, 0))
+	_main.camera_rig.yaw = 0.0
+	controls.move = Vector2(way, 0)
+	await _frames(1.6)
+	controls.clear()
+	_check(not city.room_at(player.global_position).is_empty() and absf(player.global_position.x - centre.x) < 7.0, "walks in through the back door")
+	_check(_main.daylight.indoors, "no rain falls indoors")
+	# Shop windows stop people, not eyes.
+	var pane: Vector3 = city._panes.get_child(0).position
+	var turn: float = city._panes.get_child(0).rotation.y
+	var side := Vector3(0, 0, 0.6).rotated(Vector3.UP, turn)
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(pane - side, pane + side, 1)).is_empty(), "hunters can see through a shop window")
+	_check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(pane - side, pane + side, player.collision_mask)).is_empty(), "but nobody walks through it")
+	_check(city.hides.any(func(h: Dictionary) -> bool: return h["kind"] == "locker"), "lockers to hide in")
+
+
+func _short(way: PackedVector3Array, most: float) -> bool:
+	var long := 0.0
+	for i in range(1, way.size()):
+		long += way[i - 1].distance_to(way[i])
+	return way.size() > 1 and long < most
+
+
+func _weather() -> void:
+	var weather := Weather.new()
+	weather.setup(7, 24)
+	_check(weather.hours.size() == 24 and weather.hours[0] == "CLEAR", "every hour has its weather, and the first is clear")
+	var again := Weather.new()
+	again.setup(7, 24)
+	_check(weather.hours == again.hours, "the same seed gives the same weather")
+	var steady := true
+	for i in 23:
+		steady = steady and weather.hours[i] != weather.hours[i + 1]
+	_check(steady, "it changes every hour")
+	weather.hold("STORM")
+	_check(is_equal_approx(weather.hearing(), 0.5) and weather.now["storm"] == 1.0, "a storm halves what they hear")
+	weather.hold("FOG")
+	_check(is_equal_approx(weather.sight(), 0.5) and is_equal_approx(weather.hearing(), 1.0), "fog halves what they see")
+	await _open(2)
+	_main.weather.hold("FOG")
+	player.reset(Vector3(0, 0.05, 20))
+	var hunter := _hunter(0, Vector3(0, 0.05, -4), Vector3(0, 0, 1))
+	hunter.set_physics_process(false)
+	await _frames(0.1)
+	_check(not hunter._can_see(), "24 m is too far to see in fog")
+	_main.weather.hold("CLEAR")
+	_check(hunter._can_see(), "but not on a clear day")
 
 
 func _moves() -> void:
@@ -207,6 +283,11 @@ func _hiding() -> void:
 	_check(player.health < 100.0, "and it hurts")
 	hunter.leave_town()
 	await _frames(1.0)
+	player.hide_in(spot)
+	_main.start(1)
+	_main._arrivals = 99999.0
+	await _frames(1.0)
+	_check(player.global_position.y > -0.1, "a new run after giving up in a hiding place starts on solid ground")
 	var kit: Dictionary = _main.city.medkits[0]
 	player.reset(_main.city.open_place(kit["position"]) + Vector3(0, 0.05, 0))
 	player.health = 30.0

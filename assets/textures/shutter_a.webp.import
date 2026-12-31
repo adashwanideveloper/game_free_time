@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhiio8v67ohru"
-path.s3tc="res://.godot/imported/brick_r.webp-73708e6089e150450e8c12bacf515b04.s3tc.ctex"
-path.etc2="res://.godot/imported/brick_r.webp-73708e6089e150450e8c12bacf515b04.etc2.ctex"
+uid="uid://j37k30aq13l1"
+path.s3tc="res://.godot/imported/shutter_a.webp-a3bae42824233bd407b80f118aad5307.s3tc.ctex"
+path.etc2="res://.godot/imported/shutter_a.webp-a3bae42824233bd407b80f118aad5307.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/brick_r.webp"
-dest_files=["res://.godot/imported/brick_r.webp-73708e6089e150450e8c12bacf515b04.s3tc.ctex", "res://.godot/imported/brick_r.webp-73708e6089e150450e8c12bacf515b04.etc2.ctex"]
+source_file="res://assets/textures/shutter_a.webp"
+dest_files=["res://.godot/imported/shutter_a.webp-a3bae42824233bd407b80f118aad5307.s3tc.ctex", "res://.godot/imported/shutter_a.webp-a3bae42824233bd407b80f118aad5307.etc2.ctex"]
 
 [params]
 

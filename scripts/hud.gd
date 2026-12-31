@@ -15,6 +15,7 @@ var player: Node3D
 var hunters: Array = []
 var city: Node3D
 var camera_yaw := 0.0
+var weather := ""
 var shown_until := 0.0  ## while positive, the map shows every hunter
 var _message := ""
 var _message_left := 0.0
@@ -132,6 +133,7 @@ func _draw_clock() -> void:
 	_text(Vector2(mid - 200, 88), words, 18, HOT if near else Color(PAPER, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 400)
 	_text(Vector2(size.x - 420, 48), Match.cash(int(_money_shown)), 34, MONEY, HORIZONTAL_ALIGNMENT_RIGHT, 320)
 	_text(Vector2(size.x - 420, 74), "NEXT HOUR +%s" % Match.cash(Match.prize(rules.hour() + 1)), 17, Color(PAPER, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 320)
+	_text(Vector2(size.x - 420, 97), weather, 17, Color("9fd4ff"), HORIZONTAL_ALIGNMENT_RIGHT, 320)
 
 
 func _on_map(at: Vector3) -> Vector2:
@@ -154,11 +156,12 @@ func _draw_map() -> void:
 					var shape := PackedVector2Array()
 					for corner in [Vector3(-9, 0, -9), Vector3(9, 0, -9), Vector3(9, 0, 9), Vector3(-9, 0, 9)]:
 						shape.append(_on_map(lot + corner))
+					var open: bool = not city.room_at(lot).is_empty()
 					for part in Geometry2D.intersect_polygons(shape, _circle()):
 						for k in part.size():
 							part[k] += c
 						if part.size() > 2:
-							draw_colored_polygon(part, Color(0.36, 0.40, 0.47, 0.55))
+							draw_colored_polygon(part, Color(0.86, 0.72, 0.45, 0.62) if open else Color(0.36, 0.40, 0.47, 0.55))
 	for spot: Dictionary in city.hides:
 		var at := _on_map(spot["position"])
 		if at.length() < MAP - 4:

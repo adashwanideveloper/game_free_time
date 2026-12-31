@@ -7,6 +7,7 @@ uniform sampler2D brick_a : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D brick_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D shutter_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 global uniform float night;
 
@@ -90,15 +91,15 @@ void fragment() {
 	float open = blank ? 0.0 : inside.x * inside.y;
 
 	// The wall itself.
-	vec2 uv = vec2(p.x, -p.y) * (style < 0.5 ? 0.52 : 0.23);
+	vec2 uv = vec2(p.x, -p.y) * (style < 0.5 ? 0.80 : 0.40);
 	vec3 wall, bump;
 	vec3 tone = 0.72 + 0.5 * vec3(fract(seed * 0.37), fract(seed * 0.61), fract(seed * 0.83));
 	if (style < 0.5) {
 		wall = texture(brick_a, uv).rgb * mix(vec3(1.05), tone, 0.55);
-		bump = unpack(texture(brick_n, uv).rgb, 0.75);
+		bump = unpack(texture(brick_n, uv).rgb, 1.9);
 	} else {
 		wall = texture(concrete_a, uv).rgb * mix(vec3(0.95), tone, style > 1.5 ? 0.45 : 0.15) * 0.82;
-		bump = unpack(texture(concrete_n, uv).rgb, 0.5);
+		bump = unpack(texture(concrete_n, uv).rgb, 2.6);
 	}
 	if (style > 2.5) wall = vec3(0.15, 0.16, 0.18);
 	// Rain streaks below sills, soot near the ground, a stone course between shop and flats.
@@ -136,7 +137,7 @@ void fragment() {
 			world_n = g.y < hole.y ? vec3(0.0, 1.0, 0.0) : (g.y > hole.w ? vec3(0.0, -1.0, 0.0) : side * (g.x < hole.x ? 1.0 : -1.0));
 		} else if (shutter || door) {
 			float rib = fract(g.y * (shutter ? 9.0 : 0.9));
-			c = (shutter ? vec3(0.26, 0.27, 0.28) : vec3(0.16, 0.19, 0.20)) * (0.55 + 0.5 * grime) * (shutter ? 0.65 + 0.5 * rib : smoothstep(0.0, 0.05, rib));
+			c = (shutter ? texture(shutter_a, g * vec2(0.45, -0.45)).rgb * 0.75 : vec3(0.16, 0.19, 0.20)) * (0.55 + 0.5 * grime) * (shutter ? 1.0 : smoothstep(0.0, 0.05, rib));
 			world_n = normalize(n + vec3(0.0, shutter ? (rib - 0.5) * 0.9 : 0.0, 0.0));
 			rough = 0.55;
 			gloss = 30.0;

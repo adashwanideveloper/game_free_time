@@ -18,6 +18,17 @@ float line(float at, float half_width, float soft) {
 	return 1.0 - smoothstep(half_width, half_width + soft, abs(at));
 }
 
+// Rings where drops land.
+vec2 ripple(vec2 p, float when) {
+	vec2 cell = floor(p);
+	float id = hash21(cell + 40.0);
+	float t = fract(when * 1.4 + id);
+	vec2 d = fract(p) - 0.5 - (vec2(id, fract(id * 7.3)) - 0.5) * 0.4;
+	float r = length(d);
+	float edge = r - t * 0.40;
+	return d / max(r, 0.02) * sin(edge * 70.0) * smoothstep(0.07, 0.0, abs(edge)) * (1.0 - t);
+}
+
 void fragment() {
 	vec2 p = world.xz;
 	vec2 b = p - (floor(p / PITCH) + 0.5) * PITCH;
@@ -29,9 +40,9 @@ void fragment() {
 
 	bool road = far > 23.5;
 	bool walk = !road && far > 20.0;
-	vec3 color = mix(texture(asphalt_a, p * 0.42).rgb, texture(paving_a, p * 0.36).rgb, float(walk));
-	vec3 bump = mix(unpack(texture(asphalt_n, p * 0.42).rgb, 0.55), unpack(texture(paving_n, p * 0.36).rgb, 0.8), float(walk));
-	color *= walk ? 0.80 : 1.15;
+	vec3 color = mix(texture(asphalt_a, p * 0.33).rgb, texture(paving_a, p * 0.333).rgb, float(walk));
+	vec3 bump = mix(unpack(texture(asphalt_n, p * 0.33).rgb, 1.7), unpack(texture(paving_n, p * 0.333).rgb, 7.0), float(walk));
+	color *= walk ? 0.85 : 0.78;
 	color *= 0.72 + 0.55 * rough_map.g;
 
 	if (road) {
@@ -65,6 +76,10 @@ void fragment() {
 	float puddle = smoothstep(0.56, 0.66, rough_map.r + (grit.b - 0.5) * 0.10 + (road ? 0.05 * smoothstep(24.5, 23.6, far) : 0.0)) * wetness;
 	float wet = max(puddle, wetness * (0.45 + 0.35 * rough_map.g));
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), max(puddle * 0.97, wet * 0.35)));
+	if (rain > 0.01 && length(world - CAMERA_POSITION_WORLD) < 22.0) {
+		vec2 rings = ripple(p * 3.1, TIME) + ripple(p * 4.7 + 9.0, TIME * 1.2);
+		n = normalize(n + vec3(rings.x, 0.0, rings.y) * 0.32 * rain * wet);
+	}
 	color *= 1.0 - 0.45 * wet;
 
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world);

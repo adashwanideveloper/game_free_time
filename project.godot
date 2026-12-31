@@ -22,6 +22,8 @@ window/handheld/orientation=4
 
 [rendering]
 
+occlusion_culling/use_occlusion_culling=true
+
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
@@ -41,6 +43,10 @@ night={
 "value": 1.0
 }
 wetness={
+"type": "float",
+"value": 0.8
+}
+rain={
 "type": "float",
 "value": 0.8
 }

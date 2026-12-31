@@ -34,10 +34,16 @@ void fragment() {
 	float gloss = mix(10.0, 380.0, pow(1.0 - roughness, 1.5));
 	vec3 lamp, shine;
 	street_light(world, wn, v, gloss, lamp, shine);
+	vec2 b, q;
+	vec3 glint;
+	vec3 room = room_light(world, wn, v, gloss, b, q, glint);
+	float inside = step(max(abs(q.x), abs(q.y)), 8.9) * step(world.y, 3.6); // a car in a garage
+	lamp += room * inside * 0.75;
+	shine += glint * inside;
 	float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(wn, v), 0.0), 5.0);
 	ALBEDO = color;
 	EMISSION = color * lamp + shine * mix(vec3(0.5), color * 2.0, metal) * mix(0.25, 1.0, 1.0 - roughness)
-		+ sky_mirror(v, wn) * mirror * mix(vec3(fresnel), max(color, vec3(fresnel)), metal);
+		+ sky_mirror(v, wn) * mirror * (1.0 - 0.7 * inside) * mix(vec3(fresnel), max(color, vec3(fresnel)), metal);
 	ROUGHNESS = roughness;
 	METALLIC = metal * 0.6;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
