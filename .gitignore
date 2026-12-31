@@ -1,0 +1,9 @@
+.godot/
+build/
+shots/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.log
+tools/ual1.fbx*
